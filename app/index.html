@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Privacy guard: no outside scripts, and connect-src 'none' blocks every fetch/XHR/WebSocket,
+       so the browser itself prevents the workbook data from being sent anywhere. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>CleanCar Financial Analysis</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <div class="eyebrow">CleanCar · Financial statement analysis</div>
+      <h1 id="site-title">Upload a site workbook to begin</h1>
+    </div>
+  </header>
+
+  <main>
+    <section class="upload card" id="drop-zone">
+      <label class="file-button">
+        <input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+        Choose workbook (.xlsx)
+      </label>
+      <span>or drag it here.</span>
+      <p class="privacy">🔒 Your file is processed only in this browser. It is never uploaded, stored, or sent to any server or AI service.</p>
+      <p id="file-status" class="status"></p>
+    </section>
+
+    <section class="dash-section" id="section-wacc"></section>
+
+    <section class="dash-section placeholder" id="section-forecast">
+      <h2>2. Forecast: Income Statement, Balance Sheet &amp; Cash Flow (EFN)</h2>
+      <p class="hint">Coming soon (Tanner Esplin)</p>
+    </section>
+
+    <section class="dash-section placeholder" id="section-working-capital">
+      <h2>3. Short-Term Asset Management</h2>
+      <p class="hint">Coming soon (Jacob Ostler)</p>
+    </section>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
