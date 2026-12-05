@@ -207,7 +207,7 @@ export function mountWacc(root) {
       </div>
       <div class="section-actions">
         <button class="secondary" data-action="example">Fill example values</button>
-        <button class="secondary" data-action="reset">Clear inputs</button>
+        <button class="secondary" data-action="reset">Reset to sourced defaults</button>
       </div>
     </div>
     <div id="wacc-results"></div>
@@ -236,7 +236,7 @@ export function mountWacc(root) {
       a = exampleAssumptions();
     }
     if (action === "reset") {
-      if (!confirm("Clear all WACC inputs and start over?")) return;
+      if (!confirm("Replace your WACC inputs with the sourced market defaults (Dec 2026)? Site tax rate and cost of debt will be blank.")) return;
       a = defaultAssumptions();
     }
     save();

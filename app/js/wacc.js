@@ -214,24 +214,29 @@ export function computeWacc(a, data) {
 }
 
 // ---------- Default assumptions ----------
-// Values here are ONLY ones with a source in the course files. Everything else starts blank on purpose:
-// market inputs must be current and cited in the memo.
+// Market inputs gathered Dec 5, 2026, each with its source. Re-check betas and market caps on the
+// valuation date (free sources disagree and move daily). Site-specific inputs (site tax rate, cost of
+// debt) start blank on purpose: they depend on the uploaded workbook and the site's loan terms.
 
 export function defaultAssumptions() {
   return {
-    rf: { value: "", source: "" },
-    mrp: { value: "", source: "" },
-    sizePremium: { value: "0", source: "" },
-    specificPremium: { value: "0", source: "" },
+    rf: { value: "5.0", source: "10-year U.S. Treasury yield, 5.01-5.02% close on Dec 4, 2026 (Treasury yields snapshot, Seeking Alpha / ETF Trends, 12/4/2026). Update to the valuation date from Treasury.gov." },
+    mrp: { value: "5.0", source: "Kroll recommended U.S. equity risk premium, 5.0%, reaffirmed as of Sep 2, 2026 (kroll.com). Alternative: Damodaran implied ERP 4.23% at Jan 1, 2026." },
+    sizePremium: { value: "2.59", source: "Kroll CRSP Deciles Size Premia, Micro-cap (deciles 9-10) = 2.59% as of 12/31/2025 (Kroll Cost of Capital Navigator, as cited in an HKEX listing document, 10/30/2026). Decile 10 alone is higher (about 4.7%, 1926-2023); a single site is smaller than any listed company, so this is a judgment call." },
+    specificPremium: { value: "0", source: "Judgment: none added. Consider 1-2% for single-site concentration and the funding gap, and explain it in the memo." },
     siteTax: { value: "", source: "" },
     betaAverage: "median",
     comps: [
-      { name: "Mister Car Wash", ticker: "MCW", beta: "", equity: "1800", debt: "1800", tax: "26.8", include: true,
-        source: "Equity = market cap $1.8B; debt = TEV $3.6B less market cap (Raymond James Car Wash Insight, 12/30/2025). Tax = FY2025 provision / pretax income (MCW Financials and Ratios.xlsx)." },
-      { name: "Driven Brands", ticker: "DRVN", beta: "", equity: "", debt: "", tax: "", include: true, source: "" },
-      { name: "Valvoline", ticker: "VVV", beta: "", equity: "", debt: "", tax: "", include: true, source: "" },
-      { name: "Monro", ticker: "MNRO", beta: "", equity: "", debt: "", tax: "", include: true, source: "" },
-      { name: "Boyd Group", ticker: "BYD", beta: "", equity: "", debt: "", tax: "", include: true, source: "" },
+      { name: "Mister Car Wash", ticker: "MCW", beta: "0.95", equity: "1800", debt: "1800", tax: "26.8", include: true,
+        source: "Pre-take-private values (Leonard Green bought MCW at $7.00/share; delisted about June 2026). Beta 0.95 = Bloomberg adjusted 2-year weekly beta in the Feb 2026 fairness analysis (Schedule 13E-3 exhibit, SEC). Equity = market cap $1.8B; debt = TEV $3.6B less market cap (Raymond James Car Wash Insight, 12/30/2025). Tax = FY2025 provision / pretax income (MCW Financials and Ratios.xlsx)." },
+      { name: "Driven Brands", ticker: "DRVN", beta: "0.95", equity: "1780", debt: "1630", tax: "25", include: true,
+        source: "Beta 0.95, 5-year (StockAnalysis). Market cap $1.78B, Nov 2026 (companiesmarketcap.com). Debt = net debt about $1.4B + cash about $230M at 9/26/2026 (Q3 2026 release; company is restating 2023-25 results). Tax 25% marginal (21% federal + state)." },
+      { name: "Valvoline", ticker: "VVV", beta: "1.18", equity: "4360", debt: "1614", tax: "25", include: true,
+        source: "Beta 1.17-1.19, 5-year monthly (Yahoo Finance). Market cap $4.36B, Nov 2026 (companiesmarketcap.com). Total debt $1,614.0M at 9/30/2026 (FY2026 Form 10-K). Tax 25% marginal." },
+      { name: "Monro", ticker: "MNRO", beta: "1.07", equity: "430", debt: "290", tax: "25", include: true,
+        source: "Beta 1.07, 5-year monthly (Yahoo Finance, Nov 13, 2026). Market cap about $0.43B, Oct 2026 (companiesmarketcap.com). Debt = $60M borrowings + about $230M finance lease and financing obligations at 3/28/2026 (FY2026 Form 10-K). Tax 25% marginal." },
+      { name: "Boyd Group Services", ticker: "BGSI", beta: "0.55", equity: "2560", debt: "984", tax: "26.5", include: true,
+        source: "Beta 0.55, 5-year monthly vs S&P/TSX (Yahoo Finance, early 2026; other sources range 0.18-0.81, the weakest input). Market cap $2.56B on 27.84M shares (StockAnalysis). Debt about $984M gross before leases at 9/30/2026 (Q3 2026 Form 6-K). Tax 26.5% Canadian combined rate." },
     ],
     structure: { method: "comps", customDV: "" },
     debt: { method: "ytm", price: "", face: "100", coupon: "", years: "", freq: "2", custom: "", source: "" },
@@ -246,15 +251,16 @@ export function exampleAssumptions() {
   a.rf = { value: "4.25", source: ex };
   a.mrp = { value: "5.0", source: ex };
   a.siteTax = { value: "25", source: ex };
-  const betas = { MCW: "1.30", DRVN: "1.20", VVV: "1.00", MNRO: "0.95", BYD: "0.85" };
-  const fills = { DRVN: ["1800", "4500", "25"], VVV: ["4300", "1500", "24"], MNRO: ["500", "450", "25"], BYD: ["3700", "1200", "26"] };
+  const betas = { MCW: "1.30", DRVN: "1.20", VVV: "1.00", MNRO: "0.95", BGSI: "0.85" };
+  const fills = { DRVN: ["1800", "4500", "25"], VVV: ["4300", "1500", "24"], MNRO: ["500", "450", "25"], BGSI: ["3700", "1200", "26"] };
   a.comps.forEach((c) => {
     c.beta = betas[c.ticker];
-    if (fills[c.ticker]) { [c.equity, c.debt, c.tax] = fills[c.ticker]; c.source = ex; }
-    else c.source = "Beta: " + ex + ". " + c.source;
+    if (fills[c.ticker]) [c.equity, c.debt, c.tax] = fills[c.ticker];
+    c.source = ex;
   });
   a.debt = { ...a.debt, price: "97", coupon: "6.0", years: "5", source: ex };
   a.publicFirm.rd = "6.5";
   a.publicFirm.rdSource = ex;
+  a.sizePremium = { value: "0", source: "" };
   return a;
 }

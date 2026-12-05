@@ -63,7 +63,9 @@ Each owner documents their process (inputs, workbook cells/tabs used, formulas, 
 - [x] Cost of debt via **yield to maturity**
 - [x] Capital-structure weights and the final WACC
 - [x] Market inputs shown with their sources
-- [ ] Enter sourced market inputs (risk-free rate, MRP, comparable betas and market values, bond data, tax rate)
+- [x] Enter sourced market inputs (risk-free rate, MRP, size premium, comparable betas and market values), gathered Dec 5, 2026; each source is in its row. Mister Car Wash went private in mid-2026, so its beta is the pre-deal Bloomberg figure
+- [ ] Re-check betas and market caps on the valuation date
+- [ ] Enter the site tax rate and cost of debt
 
 #### 2. Three-statement forecast
 - [x] Forecast **income statement** (percent of sales; revenue = car-count growth × revenue-per-car growth)

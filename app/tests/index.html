@@ -58,7 +58,11 @@
     }
 
     const blank = W.computeWacc(W.defaultAssumptions(), null);
-    test("Blank inputs report what is missing (no crash)", blank.wacc === null && blank.issues.length > 0);
+    test("Default inputs report what is missing (site tax, cost of debt)", blank.wacc === null && blank.issues.length > 0);
+    // Sourced defaults: median unlevered beta 0.563197 (Valvoline-Driven-MCW middle), median D/E 0.674419 (Monro).
+    test("Sourced defaults: median unlevered beta", near(blank.betaU, 0.563197, 1e-6), blank.betaU && blank.betaU.toFixed(4));
+    test("Sourced defaults: median comparable D/E", near(blank.compsDE, 0.674419, 1e-6));
+    test("Sourced defaults: every included comparable has a source", W.defaultAssumptions().comps.every((c) => !c.include || c.source.trim()));
     const ex = W.computeWacc(W.exampleAssumptions(), null);
     test("Example inputs produce a WACC", ex.wacc !== null && ex.wacc > 0.03 && ex.wacc < 0.25, (ex.wacc * 100).toFixed(2) + "%");
 
