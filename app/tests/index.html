@@ -20,6 +20,9 @@
     import * as W from "../js/wacc.js";
     import { readWorkbook } from "../js/xlsx-reader.js";
     import { extractCleanCar } from "../js/statements.js";
+    import * as F from "../js/forecast.js";
+    import * as WC from "../js/working-capital.js";
+    import * as S from "../js/summary.js";
 
     const out = document.getElementById("results");
     let fails = 0;
@@ -44,6 +47,16 @@
     test("WACC", near(W.wacc({ wd: 0.4, rd: 0.06, t: 0.25, re: 0.12 }), 0.4 * 0.045 + 0.6 * 0.12, 1e-12));
     test("Median", W.median([3, 1, 2]) === 2 && W.median([4, 1, 3, 2]) === 2.5);
 
+    // Credit-policy formula on a textbook-style case: S 1,000,000 -> 1,100,000; DSO 30 -> 45; VC 60%; k 10%;
+    // bad debts 1% -> 2%; no discount. Contribution 40,000; carrying 4,931.51 -> 8,136.99; bad 10,000 -> 22,000.
+    {
+      const core = { is: { cy: { fleet: 1000000, cos: 600000, revenue: 1000000, labor: 0 }, py: { cos: 600000, revenue: 1000000, labor: 0 } },
+        bs: { cy: { ar: 1000000 * 30 / 365, inventory: 0, ap: 0, cc: 0, deferred: 0 }, py: { ar: 0, inventory: 0, ap: 0, cc: 0, deferred: 0 } }, warnings: [] };
+      const r = WC.analyzeWorkingCapital(core, { credit: { salesChange: "10", newDso: "45", currentBad: "1", newBad: "2", discount: "0", takeDiscount: "0", vcRatio: "60" } }, 0.10);
+      const expected = 40000 - (8136.986 - 4931.507) - (22000 - 10000);
+      test("Credit-policy change (hand-checked case)", Math.abs(r.credit.net - expected) < 0.01, r.credit.net.toFixed(2) + " vs " + expected.toFixed(2));
+    }
+
     const blank = W.computeWacc(W.defaultAssumptions(), null);
     test("Blank inputs report what is missing (no crash)", blank.wacc === null && blank.issues.length > 0);
     const ex = W.computeWacc(W.exampleAssumptions(), null);
@@ -61,6 +74,44 @@
         test("Workbook: statements found", data.is.length > 100 && data.bs.length > 20, `${data.is.length} IS lines, ${data.bs.length} BS lines`);
         test("Workbook: no missing lines", s.warnings.length === 0, s.warnings.join("; "));
         window.__site = s;
+
+        // Forecast (#2) and working capital (#3)
+        const core = F.coreFigures(data);
+        test("Core figures: no warnings (IS adds to net income, BS balances)", core.warnings.length === 0, core.warnings.join("; "));
+        test("Core figures: fiscal years read from headers", core.years.cy === core.years.py + 1, `${core.years.py} → ${core.years.cy}`);
+        const fc = F.runForecast(core, {});
+        test("Forecast: every year balances", fc.forecast.every((y) => Math.abs(y.bs.ta - y.bs.tle) < 0.01));
+        test("Forecast: cash flow statement ties to change in cash", fc.forecast.every((y) => y.cf.ties));
+        test("Actual year: derived cash flow ties to change in cash", fc.actual[1].cf.ties,
+          `net ${Math.round(fc.actual[1].cf.net)} vs Δcash ${Math.round(fc.actual[1].cf.dCash)}`);
+        const y1 = fc.forecast[0];
+        test("Forecast: EFN = assets − liabilities − equity before plug",
+          Math.abs(y1.efnCum - (y1.bs.ta - (y1.bs.tl - y1.bs.efnDebt) - y1.bs.te)) < 0.01, Math.round(y1.efnCum).toLocaleString());
+        test("Forecast: revenue = base × (1+g_cars)(1+g_price)",
+          Math.abs(y1.is.revenue - core.is.cy.revenue * (1 + fc.growth)) < 0.01);
+        test("Forecast: zero growth & default ratios reproduce base-year cost structure",
+          (() => { const z = F.runForecast(core, { carGrowth: "0", priceGrowth: "0" }); return Math.abs(z.forecast[0].is.cos - core.is.cy.cos) < 1; })());
+        const fcEq = F.runForecast(core, { plug: "equity" });
+        test("Forecast: equity plug also balances", fcEq.forecast.every((y) => Math.abs(y.bs.ta - y.bs.tle) < 0.01 && y.cf.ties));
+        const wc = WC.analyzeWorkingCapital(core, {}, 0.10);
+        const dsoHand = core.bs.cy.ar / (core.is.cy.revenue / 365);
+        test("Working capital: DSO = AR ÷ (revenue/365)", Math.abs(wc.cy.dso - dsoHand) < 1e-9, wc.cy.dso.toFixed(2));
+        test("Working capital: CCC = DIO + DSO − DPO", Math.abs(wc.cy.ccc - (wc.cy.dio + wc.cy.dso - wc.cy.dpo)) < 1e-9, wc.cy.ccc.toFixed(2));
+        test("Credit policy: produces a net profit change", wc.credit && Number.isFinite(wc.credit.net), wc.credit && Math.round(wc.credit.net).toLocaleString());
+        window.__core = core; window.__fc = fc; window.__wc = wc;
+
+        // Executive summary (#4)
+        test("Monthly car counts read (24 months)", data.monthly.length === 24, data.monthly.length + " rows");
+        const monthlyTotal = data.monthly.filter((r) => r.fy === "CY").reduce((a, r) => a + r.cars, 0);
+        test("Monthly CY car counts add to the annual statistical line", Math.abs(monthlyTotal - core.is.cy.cars) < 1, `${monthlyTotal} vs ${core.is.cy.cars}`);
+        const sum = S.buildSummary(data, { wacc: { wacc: 0.09, t: 0 }, forecast: fc, wc });
+        test("Summary: six headline measures with a status", sum.kpis.length === 6 && sum.kpis.every((k) => ["good", "watch", "concern", "na"].includes(k.status)));
+        test("Summary: 4-wall margin = (revenue − cost of sales − opex) ÷ revenue",
+          Math.abs(sum.m.cy.fourWallMargin - (core.is.cy.revenue - core.is.cy.cos - core.is.cy.opex) / core.is.cy.revenue) < 1e-12);
+        test("Summary: economic profit = (ROIC − WACC) × invested capital",
+          Math.abs(sum.economicProfit - (sum.roic - 0.09) * sum.investedCapital) < 1e-6, Math.round(sum.economicProfit).toLocaleString());
+        test("Summary: urgent recommendations first, then by dollar impact", sum.recs.length > 0 && sum.recs.every((r, i) => i === 0 || (sum.recs[i - 1].urgent && !r.urgent) || (!!sum.recs[i - 1].urgent === !!r.urgent && sum.recs[i - 1].impact >= r.impact)), sum.recs.map((r) => r.title).join(" | "));
+        window.__sum = sum;
         // Hand the same file to the app in the iframe, as if the user had uploaded it.
         const frame = document.getElementById("app");
         const go = () => {

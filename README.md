@@ -36,6 +36,10 @@ Work is split by the assignment's learning objectives.
 
 Each owner documents their process (inputs, workbook cells/tabs used, formulas, assumptions, sources) so #4 and #5 can be built from it.
 
+> **Status (Dec 4):** working first versions of #1, #2, #3, an executive summary with rules-based recommendations (#4)
+> and the PWA shell (#5) are in `app/`. Section owners should review
+> their section's method and assumptions, and replace example or default inputs with sourced values for the memo.
+
 ---
 
 ## What the app does
@@ -53,36 +57,44 @@ Each owner documents their process (inputs, workbook cells/tabs used, formulas, 
 ### Dashboard sections
 
 #### 1. Cost of capital (WACC)
-- [ ] Cost of equity via **CAPM** (risk-free rate, market risk premium, beta)
-- [ ] **Pure-play beta** from comparable public companies
-- [ ] **Hamada** unlevering and relevering to the site's capital structure
-- [ ] Cost of debt via **yield to maturity**
-- [ ] Capital-structure weights and the final WACC
-- [ ] Market inputs shown with their sources
+- [x] Cost of equity via **CAPM** (risk-free rate, market risk premium, beta)
+- [x] **Pure-play beta** from comparable public companies
+- [x] **Hamada** unlevering and relevering to the site's capital structure
+- [x] Cost of debt via **yield to maturity**
+- [x] Capital-structure weights and the final WACC
+- [x] Market inputs shown with their sources
+- [ ] Enter sourced market inputs (risk-free rate, MRP, comparable betas and market values, bond data, tax rate)
 
 #### 2. Three-statement forecast
-- [ ] Forecast **income statement**
-- [ ] Forecast **balance sheet** with an **external funds needed (EFN)** plug
-- [ ] **Cash flow statement** derived from the forecast
-- [ ] **Free cash flow**
+- [x] Forecast **income statement** (percent of sales; revenue = car-count growth × revenue-per-car growth)
+- [x] Forecast **balance sheet** with an **external funds needed (EFN)** plug (new debt or owner funding)
+- [x] **Cash flow statement** derived from the forecast (indirect method; checked against the change in cash)
+- [x] **Free cash flow**
+- [ ] Review the default assumptions (taken from the latest year) and explain the chosen ones in the memo
 
 #### 3. Short-term asset management
-- [ ] **DSO**, **DIO**, **DPO**
-- [ ] **Cash conversion cycle**
-- [ ] Benchmark comparison and gaps
-- [ ] Credit-policy change analysis
+- [x] **DSO**, **DIO**, **DPO**
+- [x] **Cash conversion cycle**
+- [x] Benchmark comparison and gaps (default benchmark: MCW FY2024 from the course file)
+- [x] Credit-policy change analysis (Brigham method; uses the WACC from section 1 as the cost of capital)
+- [ ] Check the negative accounts payable balance in the real workbook (DPO uses its absolute value)
 
-#### 4. Recommendations
-- [ ] Specific, quantified recommendations with dollar impact where measurable
+#### Executive summary (opening tab) and 4. Recommendations
+- [x] Plain-English verdict on the site, built from the uploaded numbers
+- [x] Six headline measures with a status (store-level margin, EBITDA ÷ interest, ROIC vs WACC, forecast outside funding, membership share of revenue, cash conversion cycle)
+- [x] Monthly car-count and unlimited-member charts (prior vs current year) with data tables
+- [x] Unit economics (revenue, labor and membership revenue per car / member) and a workbook check
+- [x] Quantified recommendations (urgent items first, then by dollar impact), each showing how it was calculated
+- [ ] Team reviews the recommendations and picks the ones for the memo
 
 ---
 
 ## Requirements checklist
 
-- [ ] Installable **PWA** (web app manifest + service worker)
-- [ ] Hosted at a **public web address**
-- [ ] Reads the workbook in the browser, with **no network calls carrying client data**
-- [ ] Works with a future year's workbook in the same layout
+- [x] Installable **PWA** (web app manifest + service worker; works offline after the first visit)
+- [ ] Hosted at a **public web address** (see Deployment)
+- [x] Reads the workbook in the browser, with **no network calls carrying client data**
+- [x] Works with a future year's workbook in the same layout (lines found by label; fiscal years read from headers)
 - [ ] Classmates can open the link and run it with our file during the demo
 
 ---
@@ -116,21 +128,28 @@ Addressed to CleanCar management about our location:
 Plain HTML/CSS/JavaScript (ES modules). No build step, no libraries, no outside network calls.
 
 ```
+index.html              Redirects the site root to app/ (for GitHub Pages)
 app/
-  index.html          Dashboard page (Content-Security-Policy blocks all network requests)
+  index.html            Dashboard page (Content-Security-Policy blocks all network requests)
+  manifest.webmanifest  PWA manifest (name, icons, standalone display)
+  sw.js                 Service worker: caches the app's own files for install/offline. Never sees the workbook.
+  icons/                App icons (192, 512, maskable)
   css/styles.css
   js/
-    main.js           Reads the uploaded workbook and passes data to each section
-    xlsx-reader.js    Dependency-free .xlsx reader (runs in the browser)
-    statements.js     Finds statement lines by label: Income Statement A/B/D, Balance Sheet A/B/C
-    wacc.js           #1 WACC calculations (pure functions)
-    wacc-ui.js        #1 WACC dashboard section
-  tests/index.html    Unit tests (local development only)
+    main.js                 Reads the uploaded workbook, passes data to each section, registers the service worker
+    format.js               Shared number formatting and assumption storage
+    xlsx-reader.js          Dependency-free .xlsx reader (runs in the browser)
+    statements.js           Finds statement lines by label; coreFigures() = summary IS/BS; monthly car counts
+    summary.js / summary-ui.js                Executive summary: verdict, headline measures, charts, recommendations
+    wacc.js / wacc-ui.js                      #1 Cost of capital
+    forecast.js / forecast-ui.js              #2 Three-statement forecast, EFN, cash flow, FCF
+    working-capital.js / working-capital-ui.js  #3 DSO, DIO, DPO, CCC, benchmark gaps, credit policy
+  tests/index.html      Unit tests (local development only)
 scripts/
   make_dummy.py       Makes a scrambled copy of a workbook that is safe to share (run it yourself)
 ```
 
-**Adding a section (#2, #3):** create `js/<name>.js` (calculations) and `js/<name>-ui.js` exporting
+**Adding a section:** create `js/<name>.js` (calculations) and `js/<name>-ui.js` exporting
 `mount<Name>(rootElement)` that returns `{ setData(data) }`, then register it in `js/main.js`.
 Use `pick(data.is, ...)` / `pick(data.bs, ...)` from `statements.js` to read lines by label.
 
@@ -148,4 +167,14 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 ## Deployment
 
-_TBD (e.g., GitHub Pages, Netlify, or Vercel)._
+GitHub Pages (free for public repos). The repo owner (21esplitan) turns it on once:
+
+1. GitHub → the 4150PG repo → **Settings → Pages**.
+2. Source: **Deploy from a branch** → branch **main**, folder **/ (root)** → Save.
+3. After a minute the app is live at `https://21esplitan.github.io/4150PG/` (the root redirects to `/app/`).
+
+Every push to `main` redeploys. When app files change, bump `VERSION` in `app/sw.js` so installed copies update.
+Pages serves only the code: the workbook is never uploaded, so nothing confidential is hosted.
+
+**Check the PWA in Chrome:** open the live URL → DevTools → Application → Manifest / Service workers, or use the
+**Install app** button in the header (or the install icon in the address bar).

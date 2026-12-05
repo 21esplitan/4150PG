@@ -1,0 +1,227 @@
+// Three-statement forecast with an EFN plug - Learning objective #2
+//
+// Pure functions: no DOM, no network. Rates are DECIMALS (0.05 = 5%).
+//
+// Method (percent-of-sales, as in Brigham & Ehrhardt):
+//   Revenue        = prior revenue x (1 + car-count growth) x (1 + revenue-per-car growth)
+//   Operating costs (cost of sales, operating expenses, G&A) = % of revenue
+//   Depreciation   = rate x beginning gross PP&E;  Interest = rate x beginning debt (incl. prior EFN debt),
+//                    so there is no circular reference
+//   Spontaneous assets & liabilities (cash, receivables, inventory, prepaids, payables, accruals,
+//                    deferred revenue) = % of revenue
+//   Net PP&E       = beginning + capex - depreciation;  notes payable fall by scheduled principal
+//   Retained earnings += net income - distributions
+//   EFN (plug)     = total assets - (liabilities + equity before the plug).
+//                    Positive = new money the site needs; negative = surplus funds.
+//   Cash flow statement (indirect method) is DERIVED from the income statement and the change in each
+//   balance-sheet line, and must equal the change in cash.
+//   Free cash flow = EBIT(1 - t) + depreciation - capex - change in net operating working capital
+
+import { coreFigures } from "./statements.js";
+import { num, pct } from "./format.js";
+
+const div = (a, b) => (b ? a / b : 0);
+
+// Starting assumptions, derived from the current (most recent) year in the workbook.
+// Returned as display strings in percent, the same form the user types.
+export function forecastDefaults(core) {
+  const c = core.is.cy, p = core.is.py, b = core.bs.cy, bp = core.bs.py;
+  // Full precision, so an untouched forecast reproduces the base year exactly; the UI rounds for display.
+  const p2 = (x) => (Number.isFinite(x) ? String(x * 100) : "");
+  const carGrowth = p.cars > 0 && c.cars > 0 ? c.cars / p.cars - 1 : 0;
+  const revGrowth = p.revenue ? c.revenue / p.revenue - 1 : 0;
+  const priceGrowth = (1 + revGrowth) / (1 + carGrowth) - 1;
+  const avgDebt = (Math.abs(bp.debt) + Math.abs(b.debt)) / 2;
+  const interest = c.interest - c.extinguish;
+  return {
+    years: "3",
+    carGrowth: p2(carGrowth),
+    priceGrowth: p2(priceGrowth),
+    cosPct: p2(div(c.cos, c.revenue)),
+    opexPct: p2(div(c.opex, c.revenue)),
+    gaPct: p2(div(c.ga, c.revenue)),
+    otherNet: "0",
+    depRate: p2(div(c.dep, bp.grossPPE)),
+    capexPct: p2(div(c.dep, c.revenue)),
+    interestRate: p2(div(interest, avgDebt)),
+    taxRate: "0",
+    payout: "0",
+    repayment: String(Math.max(0, Math.round(Math.abs(bp.debt) - Math.abs(b.debt)))),
+    cashPct: p2(div(b.cash, c.revenue)),
+    arPct: p2(div(b.ar, c.revenue)),
+    invPct: p2(div(b.inventory, c.revenue)),
+    prepaidPct: p2(div(b.prepaid, c.revenue)),
+    apPct: p2(div(b.ap, c.revenue)),
+    ccPct: p2(div(b.cc, c.revenue)),
+    accruedPct: p2(div(b.accrued, c.revenue)),
+    deferredPct: p2(div(b.deferred, c.revenue)),
+    plug: "debt",
+  };
+}
+
+// Same-year comparison values shown next to each assumption.
+export function historicalRatios(core) {
+  const out = {};
+  for (const k of ["py", "cy"]) {
+    const c = core.is[k], b = core.bs[k];
+    out[k] = {
+      cosPct: div(c.cos, c.revenue), opexPct: div(c.opex, c.revenue), gaPct: div(c.ga, c.revenue),
+      otherNet: c.otherNet, capexPct: null, cashPct: div(b.cash, c.revenue), arPct: div(b.ar, c.revenue),
+      invPct: div(b.inventory, c.revenue), prepaidPct: div(b.prepaid, c.revenue), apPct: div(b.ap, c.revenue),
+      ccPct: div(b.cc, c.revenue), accruedPct: div(b.accrued, c.revenue), deferredPct: div(b.deferred, c.revenue),
+      taxRate: c.ebit - c.interest > 0 ? c.tax / (c.ebit - c.interest) : null,
+    };
+  }
+  const p = core.is.py, c = core.is.cy;
+  out.cy.carGrowth = p.cars > 0 ? c.cars / p.cars - 1 : null;
+  out.cy.priceGrowth = p.cars > 0 && c.cars > 0 && p.revenue ? (c.revenue / c.cars) / (p.revenue / p.cars) - 1 : null;
+  out.cy.depRate = div(c.dep, core.bs.py.grossPPE);
+  out.cy.capex = core.bs.cy.netPPE - core.bs.py.netPPE + c.dep; // net of disposals
+  out.cy.capexPct = div(out.cy.capex, c.revenue);
+  out.cy.repayment = Math.abs(core.bs.py.debt) - Math.abs(core.bs.cy.debt);
+  return out;
+}
+
+// Operating working-capital pieces (cash is treated as operating cash, as in Brigham's NOWC).
+const opCA = (b) => b.ar + b.inventory + b.prepaid + b.otherCA;
+const opCL = (b) => b.ap + b.cc + b.accrued + b.deferred + b.otherLiab;
+export const nowc = (b) => b.cash + opCA(b) - opCL(b);
+
+// Indirect-method cash flow statement between two balance sheets.
+// capex: forecast capex, or null for an actual year (then net capex = change in net PP&E + depreciation).
+function cashFlow(prev, cur, is, { capex = null, distributions = null } = {}) {
+  const cfoItems = {
+    netIncome: is.netIncome,
+    depreciation: is.dep,
+    receivables: -(cur.ar - prev.ar),
+    inventory: -(cur.inventory - prev.inventory),
+    prepaid: -(cur.prepaid - prev.prepaid + cur.otherCA - prev.otherCA),
+    payables: cur.ap - prev.ap + cur.cc - prev.cc,
+    accrued: cur.accrued - prev.accrued + cur.otherLiab - prev.otherLiab,
+    deferred: cur.deferred - prev.deferred,
+  };
+  const cfo = Object.values(cfoItems).reduce((a, b) => a + b, 0);
+  const capexAmt = capex ?? cur.netPPE - prev.netPPE + is.dep;
+  const cfiItems = { capex: -capexAmt, otherAssets: -(cur.otherAssets - prev.otherAssets) };
+  const cfi = cfiItems.capex + cfiItems.otherAssets;
+  const dist = distributions ?? -(cur.re - prev.re - is.netIncome); // actual year: whatever moved RE besides NI
+  const cffItems = {
+    debt: cur.debt - prev.debt,
+    efn: (cur.efnDebt || 0) - (prev.efnDebt || 0) + (cur.efnEquity || 0) - (prev.efnEquity || 0),
+    leases: cur.leases - prev.leases,
+    ownerFunding: cur.owners - prev.owners + cur.home - prev.home + cur.otherEq - prev.otherEq,
+    distributions: -dist,
+  };
+  const cff = Object.values(cffItems).reduce((a, b) => a + b, 0);
+  const net = cfo + cfi + cff;
+  const dCash = cur.cash - prev.cash;
+  return { cfoItems, cfo, cfiItems, cfi, cffItems, cff, net, dCash, ties: Math.abs(net - dCash) < 1, capex: capexAmt };
+}
+
+function fcf(prevBs, curBs, is, t, capex) {
+  const nopat = is.ebit * (1 - t);
+  const dNowc = nowc(curBs) - nowc(prevBs);
+  return { nopat, dep: is.dep, capex, dNowc, fcf: nopat + is.dep - capex - dNowc };
+}
+
+// Runs the forecast. `a` holds strings as typed (percent values); blank falls back to the defaults.
+export function runForecast(core, a) {
+  const d = forecastDefaults(core);
+  const val = (k) => (a && a[k] !== undefined && String(a[k]).trim() !== "" ? a[k] : d[k]);
+  const P = (k) => pct(val(k)) ?? 0;
+  const issues = [];
+
+  const years = Math.min(5, Math.max(1, Math.round(num(val("years")) ?? 3)));
+  const g = (1 + P("carGrowth")) * (1 + P("priceGrowth")) - 1;
+  const t = P("taxRate");
+  const payout = P("payout");
+  const repayment = num(val("repayment")) ?? 0;
+  const otherNet = num(val("otherNet")) ?? 0;
+  const plug = val("plug") === "equity" ? "equity" : "debt";
+  if (t < 0 || t >= 1) issues.push("Tax rate should be between 0% and 100%.");
+
+  const fy = core.years;
+  const base = { ...core.bs.cy, efnDebt: 0, efnEquity: 0 };
+  const out = [];
+  let prev = base, prevRev = core.is.cy.revenue;
+
+  for (let i = 1; i <= years; i++) {
+    const revenue = prevRev * (1 + g);
+    const cos = P("cosPct") * revenue, opex = P("opexPct") * revenue, ga = P("gaPct") * revenue;
+    const dep = P("depRate") * prev.grossPPE;
+    const ebit = revenue - cos - opex - ga + otherNet - dep;
+    const begDebt = Math.abs(prev.debt) + prev.efnDebt;
+    const interest = P("interestRate") * begDebt;
+    const pretax = ebit - interest;
+    const tax = Math.max(0, pretax) * t;
+    const netIncome = pretax - tax;
+    const distributions = Math.max(0, netIncome) * payout;
+    const capex = P("capexPct") * revenue;
+    const is = { revenue, cos, grossProfit: revenue - cos, opex, fourWall: revenue - cos - opex, ga, otherNet, dep, ebit, interest, pretax, tax, netIncome, distributions };
+
+    const b = {
+      cash: P("cashPct") * revenue,
+      ar: P("arPct") * revenue,
+      inventory: P("invPct") * revenue,
+      prepaid: P("prepaidPct") * revenue,
+      otherCA: prev.otherCA,
+      grossPPE: prev.grossPPE + capex,
+      accDep: prev.accDep - dep,
+      otherAssets: prev.otherAssets,
+      ap: P("apPct") * revenue,
+      cc: P("ccPct") * revenue,
+      accrued: P("accruedPct") * revenue,
+      deferred: P("deferredPct") * revenue,
+      leases: prev.leases,
+      otherLiab: prev.otherLiab,
+      debt: Math.sign(prev.debt || 1) * Math.max(0, Math.abs(prev.debt) - repayment),
+      owners: prev.owners,
+      re: prev.re + netIncome - distributions,
+      home: prev.home,
+      otherEq: prev.otherEq,
+    };
+    b.netPPE = b.grossPPE + b.accDep;
+    b.tca = b.cash + b.ar + b.inventory + b.prepaid + b.otherCA;
+    b.ta = b.tca + b.netPPE + b.otherAssets;
+    const liabBefore = b.ap + b.cc + b.accrued + b.deferred + b.leases + b.otherLiab + b.debt;
+    const eqBefore = b.owners + b.re + b.home + b.otherEq;
+    // Cumulative external financing required so the balance sheet balances.
+    const efnCum = b.ta - liabBefore - eqBefore;
+    b.efnDebt = plug === "debt" ? efnCum : 0;
+    b.efnEquity = plug === "equity" ? efnCum : 0;
+    b.tl = liabBefore + b.efnDebt;
+    b.te = eqBefore + b.efnEquity;
+    b.tle = b.tl + b.te;
+
+    const cf = cashFlow(prev, b, is, { capex, distributions });
+    const prevEfn = prev.efnDebt + prev.efnEquity;
+    out.push({
+      label: fy.cy ? `FY${fy.cy + i}F` : `Year +${i}`,
+      is, bs: b, cf,
+      efnNew: efnCum - prevEfn,
+      efnCum,
+      fcf: fcf(prev, b, is, t, capex),
+      growth: g,
+    });
+    prev = b;
+    prevRev = revenue;
+  }
+
+  // Actual (historical) years for comparison; the current year's cash flow is derived from PY -> CY.
+  const actualIs = (k) => {
+    const c = core.is[k];
+    return { ...c, grossProfit: c.revenue - c.cos, fourWall: c.revenue - c.cos - c.opex, pretax: c.ebit - c.interest };
+  };
+  const pyBs = { ...core.bs.py, efnDebt: 0, efnEquity: 0 };
+  const cyBs = { ...core.bs.cy, efnDebt: 0, efnEquity: 0 };
+  const cyIs = actualIs("cy");
+  const cyCf = cashFlow(pyBs, cyBs, cyIs);
+  const actual = [
+    { label: fy.py ? `FY${fy.py}` : "Prior year", is: actualIs("py"), bs: pyBs, cf: null, fcf: null },
+    { label: fy.cy ? `FY${fy.cy}` : "Current year", is: cyIs, bs: cyBs, cf: cyCf, fcf: fcf(pyBs, cyBs, cyIs, t, cyCf.capex) },
+  ];
+
+  return { years, growth: g, plug, taxRate: t, actual, forecast: out, issues, defaults: d };
+}
+
+export { coreFigures };

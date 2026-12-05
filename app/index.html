@@ -3,19 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- Privacy guard: no outside scripts, and connect-src 'none' blocks every fetch/XHR/WebSocket,
+  <!-- Privacy guard: no outside scripts, and connect-src 'none' blocks every fetch/XHR/WebSocket from this page,
        so the browser itself prevents the workbook data from being sent anywhere. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
+  <meta name="theme-color" content="#1b2430">
+  <meta name="description" content="CleanCar site financial statement analysis. Your workbook is processed only in this browser.">
   <title>CleanCar Financial Analysis</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
   <header class="topbar">
-    <div>
-      <div class="eyebrow">CleanCar · Financial statement analysis</div>
-      <h1 id="site-title">Upload a site workbook to begin</h1>
+    <div class="topbar-inner">
+      <div>
+        <div class="eyebrow">CleanCar · Financial statement analysis</div>
+        <h1 id="site-title">Upload a site workbook to begin</h1>
+      </div>
+      <div class="topbar-actions">
+        <span id="net-status" class="net"></span>
+        <button id="install" class="install" hidden>Install app</button>
+      </div>
     </div>
+    <nav class="tabs" role="tablist" aria-label="Dashboard sections">
+      <a href="#summary" role="tab" data-tab="section-summary">Executive summary</a>
+      <a href="#wacc" role="tab" data-tab="section-wacc">1. Cost of capital</a>
+      <a href="#forecast" role="tab" data-tab="section-forecast">2. Forecast &amp; EFN</a>
+      <a href="#working-capital" role="tab" data-tab="section-working-capital">3. Working capital</a>
+    </nav>
   </header>
 
   <main>
@@ -29,18 +46,15 @@
       <p id="file-status" class="status"></p>
     </section>
 
-    <section class="dash-section" id="section-wacc"></section>
-
-    <section class="dash-section placeholder" id="section-forecast">
-      <h2>2. Forecast: Income Statement, Balance Sheet &amp; Cash Flow (EFN)</h2>
-      <p class="hint">Coming soon (Tanner Esplin)</p>
-    </section>
-
-    <section class="dash-section placeholder" id="section-working-capital">
-      <h2>3. Short-Term Asset Management</h2>
-      <p class="hint">Coming soon (Jacob Ostler)</p>
-    </section>
+    <section class="dash-section" id="section-summary" role="tabpanel"></section>
+    <section class="dash-section" id="section-wacc" role="tabpanel" hidden></section>
+    <section class="dash-section" id="section-forecast" role="tabpanel" hidden></section>
+    <section class="dash-section" id="section-working-capital" role="tabpanel" hidden></section>
   </main>
+
+  <footer class="foot-note">
+    4150 final project · Deacon Colwell, Tanner Esplin, Jacob Ostler, Wade Philips
+  </footer>
 
   <script type="module" src="js/main.js"></script>
 </body>

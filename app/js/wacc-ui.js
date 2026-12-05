@@ -2,13 +2,10 @@
 // workbook figures are never saved or sent anywhere.
 
 import { computeWacc, defaultAssumptions, exampleAssumptions } from "./wacc.js";
+import { esc, fmtNum, fmtPct, fmtUsd, kpi } from "./format.js";
 
 const STORE_KEY = "cleancar.wacc.assumptions.v1";
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const fmtPct = (x, d = 2) => (x === null || x === undefined || !Number.isFinite(x) ? "—" : (x * 100).toFixed(d) + "%");
-const fmtNum = (x, d = 2) => (x === null || x === undefined || !Number.isFinite(x) ? "—" : x.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }));
-const fmtUsd = (x) => (x === null || x === undefined || !Number.isFinite(x) ? "—" : (x < 0 ? "-$" : "$") + Math.abs(Math.round(x)).toLocaleString());
 
 function load() {
   try {
@@ -124,6 +121,8 @@ export function mountWacc(root) {
   function renderResults() {
     const r = computeWacc(a, data);
     const s = r.site;
+    // Other sections (working capital) use the site WACC as their cost of capital.
+    document.dispatchEvent(new CustomEvent("cleancar:wacc", { detail: { wacc: r.wacc, t: r.inputs.t } }));
 
     r.comps.forEach((c, i) => {
       const de = root.querySelector(`[data-out="de-${i}"]`);
@@ -142,14 +141,13 @@ export function mountWacc(root) {
     a.comps.forEach((c) => { if (c.include) check(`${c.ticker || c.name} inputs`, c.beta, c.source); });
     if (a.debt.method === "ytm" || a.debt.method === "custom") check("Cost of debt", a.debt.method === "ytm" ? a.debt.price : a.debt.custom, a.debt.source);
 
-    const kpi = (label, value, sub = "") => `<div class="kpi"><div class="kpi-label">${label}</div><div class="kpi-value">${value}</div>${sub ? `<div class="kpi-sub">${sub}</div>` : ""}</div>`;
 
     root.querySelector("#wacc-results").innerHTML = `
       ${r.issues.length ? `<div class="notice warn"><strong>To finish the calculation:</strong><ul>${r.issues.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
       ${unsourced.length ? `<div class="notice">Needs a source before it goes in the memo: ${unsourced.map(esc).join(", ")}.</div>` : ""}
 
       <div class="kpis">
-        ${kpi("Site WACC", fmtPct(r.wacc), "Pleasant Grove (private, pure-play)")}
+        ${kpi("Site WACC", fmtPct(r.wacc), "This site (private, pure-play)")}
         ${kpi("Cost of equity", fmtPct(r.re), `Relevered β ${fmtNum(r.betaL, 3)}`)}
         ${kpi("After-tax cost of debt", fmtPct(r.rdAfterTax), `Pre-tax ${fmtPct(r.rd)}`)}
         ${kpi("Weights", r.wd === null ? "—" : `${fmtPct(r.wd, 1)} / ${fmtPct(r.we, 1)}`, "Debt / Equity")}

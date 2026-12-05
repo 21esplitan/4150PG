@@ -1,0 +1,131 @@
+// Short-term asset management - Learning objective #3
+//
+// Pure functions: no DOM, no network. Rates are DECIMALS.
+//
+//   DSO = receivables / (revenue / 365)
+//   DIO = inventory   / (cost basis / 365)
+//   DPO = payables    / (cost basis / 365)
+//   Cash conversion cycle (CCC) = DIO + DSO - DPO
+//   Benchmark gap: cash tied up = (site days - benchmark days) x daily revenue or cost
+//                  annual value  = cash released x cost of capital
+//   Credit-policy change (Brigham & Ehrhardt):
+//     change in pre-tax profit = change in sales x (1 - variable cost ratio)
+//                              - change in cost of carrying receivables (DSO x sales/365 x VC ratio x k)
+//                              - change in bad debts - change in discount cost
+
+import { coreFigures } from "./statements.js";
+import { num, pct } from "./format.js";
+
+const DAYS = 365;
+const div = (a, b) => (b ? a / b : null);
+
+export function wcDefaults() {
+  return {
+    balances: "yearend",       // "yearend" | "average"
+    costBasis: "cos",          // "cos" total cost of sales | "cosExLabor"
+    includeCC: false,          // count credit cards payable as trade payables
+    k: "",                     // cost of capital %, blank = use WACC from section 1
+    kSource: "",
+    // Benchmark: Mister Car Wash, FY2024 column of MCW Financials and Ratios.xlsx (FY2025 cost of revenue is
+    // missing). Revenue 994.73, cost of revenue 290.71, AR 0.79, inventory 5.73, AP 30.02 ($ millions).
+    bench: {
+      name: "Mister Car Wash (MCW), FY2024",
+      dso: (0.79 / (994.73 / DAYS)).toFixed(1),
+      dio: (5.73 / (290.71 / DAYS)).toFixed(1),
+      dpo: (30.02 / (290.71 / DAYS)).toFixed(1),
+      source: "MCW Financials and Ratios.xlsx, FY2024 column (FY2025 cost of revenue is blank): revenue $994.73M, cost of revenue $290.71M, receivables $0.79M, inventory $5.73M, accounts payable $30.02M.",
+    },
+    credit: {
+      baseSales: "",           // blank = fleet revenue from the workbook
+      currentDso: "",          // blank = receivables / credit sales
+      currentBad: "0",
+      salesChange: "-2",
+      newDso: "30",
+      newBad: "0",
+      discount: "0",
+      takeDiscount: "0",
+      vcRatio: "",             // blank = cost of sales / revenue
+    },
+  };
+}
+
+function siteMetrics(core, opts, k) {
+  const is = core.is[k], b = core.bs[k];
+  const prev = k === "cy" ? core.bs.py : null;
+  const avg = (f) => (opts.balances === "average" && prev ? (f(b) + f(prev)) / 2 : f(b));
+  const cost = opts.costBasis === "cosExLabor" ? is.cos - is.labor : is.cos;
+  const payRaw = (x) => x.ap + (opts.includeCC ? x.cc : 0);
+  const payables = avg(payRaw);
+  const ar = avg((x) => x.ar), inv = avg((x) => x.inventory);
+  const dso = div(ar, is.revenue / DAYS);
+  const dio = div(inv, cost / DAYS);
+  const dpo = div(Math.abs(payables), cost / DAYS);
+  return {
+    revenue: is.revenue, cost, ar, inv, payables, payablesNegative: payables < 0,
+    dso, dio, dpo, ccc: dso !== null && dio !== null && dpo !== null ? dio + dso - dpo : null,
+    // Customer prepayments (unlimited passes, washbooks, gift cards) finance the site interest-free.
+    deferredDays: div(b.deferred, is.revenue / DAYS),
+  };
+}
+
+export function analyzeWorkingCapital(core, a, waccFromSection1 = null) {
+  const d = wcDefaults();
+  const opts = { ...d, ...a, bench: { ...d.bench, ...(a?.bench || {}) }, credit: { ...d.credit, ...(a?.credit || {}) } };
+  const issues = [];
+  const warnings = [...core.warnings];
+
+  const py = siteMetrics(core, { ...opts, balances: "yearend" }, "py");
+  const cy = siteMetrics(core, opts, "cy");
+  if (cy.payablesNegative || py.payablesNegative) {
+    warnings.push("Accounts payable has a debit (negative) balance in the workbook, so DPO uses its absolute value. Check this line in the source file before relying on DPO.");
+  }
+
+  const kTyped = pct(opts.k);
+  const k = kTyped ?? waccFromSection1;
+  const kSource = kTyped !== null ? "entered" : waccFromSection1 !== null ? "WACC from section 1" : null;
+  if (k === null) issues.push("Enter a cost of capital, or complete the WACC in section 1, to value the cash tied up in working capital.");
+
+  const bench = { dso: num(opts.bench.dso), dio: num(opts.bench.dio), dpo: num(opts.bench.dpo) };
+  bench.ccc = bench.dso !== null && bench.dio !== null && bench.dpo !== null ? bench.dio + bench.dso - bench.dpo : null;
+
+  // Benchmark gaps. Positive cash = money the site could release by matching the benchmark.
+  const dailyRev = cy.revenue / DAYS, dailyCost = cy.cost / DAYS;
+  const gap = (siteDays, benchDays, daily, higherIsWorse) => {
+    if (siteDays === null || benchDays === null) return null;
+    const days = siteDays - benchDays;
+    const cash = (higherIsWorse ? days : -days) * daily;
+    return { days, cash, worse: cash > 0, value: k !== null ? Math.max(0, cash) * k : null };
+  };
+  const gaps = {
+    dso: gap(cy.dso, bench.dso, dailyRev, true),
+    dio: gap(cy.dio, bench.dio, dailyCost, true),
+    dpo: gap(cy.dpo, bench.dpo, dailyCost, false),
+  };
+  const releasable = ["dso", "dio", "dpo"].reduce((s, x) => s + (gaps[x] && gaps[x].cash > 0 ? gaps[x].cash : 0), 0);
+
+  // Credit-policy change.
+  const c = opts.credit;
+  const S0 = num(c.baseSales) ?? core.is.cy.fleet;
+  const dso0 = num(c.currentDso) ?? div(core.bs.cy.ar, S0 / DAYS);
+  const v = pct(c.vcRatio) ?? div(core.is.cy.cos, core.is.cy.revenue);
+  const S1 = S0 * (1 + (pct(c.salesChange) ?? 0));
+  const dso1 = num(c.newDso);
+  const b0 = pct(c.currentBad) ?? 0, b1 = pct(c.newBad) ?? 0;
+  const disc = pct(c.discount) ?? 0, take = pct(c.takeDiscount) ?? 0;
+  let credit = null;
+  if (!(S0 > 0)) issues.push("Enter the credit sales the policy applies to (the workbook's fleet revenue is used by default).");
+  else if (dso0 === null || dso1 === null || v === null) issues.push("Enter current and proposed DSO for the credit-policy analysis.");
+  else {
+    const carry = (S, dso) => (k === null ? null : dso * (S / DAYS) * v * k);
+    const cur = { sales: S0, dso: dso0, ar: dso0 * S0 / DAYS, carrying: carry(S0, dso0), bad: b0 * S0, discount: 0 };
+    const neu = { sales: S1, dso: dso1, ar: dso1 * S1 / DAYS, carrying: carry(S1, dso1), bad: b1 * S1, discount: disc * take * S1 };
+    const contribution = (S1 - S0) * (1 - v);
+    const dCarry = k === null ? null : neu.carrying - cur.carrying;
+    const net = dCarry === null ? null : contribution - dCarry - (neu.bad - cur.bad) - (neu.discount - cur.discount);
+    credit = { cur, neu, v, contribution, dCarry, dBad: neu.bad - cur.bad, dDiscount: neu.discount - cur.discount, dAR: neu.ar - cur.ar, net };
+  }
+
+  return { py, cy, bench, benchName: opts.bench.name, gaps, releasable, k, kSource, credit, opts, issues, warnings };
+}
+
+export { coreFigures };
