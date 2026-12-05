@@ -121,6 +121,7 @@ export function mountCompare(root) {
 
   function draw() {
     if (!site || !company) {
+      document.dispatchEvent(new CustomEvent("cleancar:compare", { detail: { result: null } }));
       body.innerHTML = `<div class="card empty-state">
         <p><strong>${!site ? "Upload the site workbook at the top of the page" : ""}${!site && !company ? " and " : ""}${!company ? (site ? "Upload the company-wide workbook above" : "the company-wide workbook above") : ""}.</strong></p>
         <p class="hint">You'll get a side-by-side scorecard (margins, labor, overhead, membership share, growth, leverage) with the dollar value of each gap if this site ran at the company's rate.</p></div>`;
@@ -134,6 +135,8 @@ export function mountCompare(root) {
       body.innerHTML = `<div class="notice warn">${esc(ex.message || String(ex))}</div>`;
       return;
     }
+    // The executive summary listens for this.
+    document.dispatchEvent(new CustomEvent("cleancar:compare", { detail: { result: r } }));
     const yearOpt = (k) => `<option value="${k}"${r.siteKey === k ? " selected" : ""}>FY${r.siteYears[k]}</option>`;
     const groups = [...new Set(r.metrics.map((m) => m.group))];
     body.innerHTML = `

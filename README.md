@@ -65,7 +65,8 @@ Each owner documents their process (inputs, workbook cells/tabs used, formulas, 
 - [x] Market inputs shown with their sources
 - [x] Enter sourced market inputs (risk-free rate, MRP, size premium, comparable betas and market values), gathered Dec 5, 2026; each source is in its row. Mister Car Wash went private in mid-2026, so its beta is the pre-deal Bloomberg figure
 - [ ] Re-check betas and market caps on the valuation date
-- [ ] Enter the site tax rate and cost of debt
+- [x] **Fill from workbook** button: cost of debt = interest (excl. extinguishment loss) ÷ average debt; site tax rate = effective rate, or 0% for the pass-through LLCs; each with a source note and a list of things to check
+- [ ] Decide the site tax rate (0% pass-through vs. the owners' 21-25%) and whether the implied cost of debt is too low for a site with weak interest coverage; explain both in the memo
 
 #### 2. Three-statement forecast
 - [x] Forecast **income statement** (percent of sales; revenue = car-count growth × revenue-per-car growth)
@@ -96,6 +97,7 @@ Each owner documents their process (inputs, workbook cells/tabs used, formulas, 
 - [x] Scorecard: site vs. company on cost ratios, margins, membership share, growth, leverage and DSO, with the **dollar value of each gap** at the company's rate
 - [x] Matches the site's fiscal year (Oct–Sep) to the company's calendar year with the most overlap and says how many months overlap; both can be changed
 - [x] Revenue per location (number of locations is an input, default 30) and the site's share of company revenue
+- [x] Executive summary picks up the comparison: a verdict sentence, a compact site-vs-company table, and recommendations sized to the company average (labor, chemicals & supplies, site operating costs, membership share), replacing the generic labor and membership rules so nothing is counted twice
 - [ ] Check the overhead mapping (which company accounts count as G&A) against the real file
 
 ---

@@ -79,6 +79,12 @@
         test("Workbook: statements found", data.is.length > 100 && data.bs.length > 20, `${data.is.length} IS lines, ${data.bs.length} BS lines`);
         test("Workbook: no missing lines", s.warnings.length === 0, s.warnings.join("; "));
         window.__site = s;
+        const wf = W.fillFromWorkbook(W.defaultAssumptions(), data);
+        test("Fill from workbook: cost of debt = interest ÷ average debt", wf.a.debt.method === "implied" && /\d/.test(wf.a.debt.source), wf.changes.join("; "));
+        test("Fill from workbook: tax rate filled with a source", wf.a.siteTax.value !== "" && wf.a.siteTax.source.length > 20, wf.a.siteTax.value + "%");
+        const wr = W.computeWacc(wf.a, data);
+        test("Fill from workbook: sourced defaults + workbook give a WACC", wr.wacc !== null && Math.abs(wr.rd - s.impliedRd) < 1e-12 && wr.issues.length === 0, wr.wacc !== null ? (wr.wacc * 100).toFixed(2) + "%" : wr.issues.join("; "));
+        test("Fill from workbook: market inputs untouched", JSON.stringify(wf.a.comps) === JSON.stringify(W.defaultAssumptions().comps) && wf.a.rf.value === W.defaultAssumptions().rf.value);
 
         // Forecast (#2) and working capital (#3)
         const core = F.coreFigures(data);
@@ -142,6 +148,19 @@
           test("Compare: margin gap $ = (company − site) × site revenue", Math.abs(fw.impact - (fw.company - fw.site) * cmp.site.revenue) < 1e-6);
           test("Compare: per-location average = company revenue ÷ locations", Math.abs(cmp.perLocation - cmp.company.revenue / 30) < 1e-6);
           window.__co = co; window.__cmp = cmp;
+
+          // Executive summary with the comparison
+          const sc = S.buildSummary(data, { wacc: { wacc: 0.09, t: 0 }, forecast: fc, wc, compare: cmp });
+          test("Summary + company: verdict mentions the company", sc.verdict.some((v) => /company as a whole/.test(v)));
+          const coRecs = sc.recs.filter((r) => r.company);
+          test("Summary + company: cost gaps become recommendations valued like the tab",
+            coRecs.length > 0 && coRecs.filter((r) => !/membership/i.test(r.title)).every((r) => cmp.metrics.some((m) => Math.abs(m.impact - r.impact) < 1e-6)), coRecs.map((r) => r.title).join(" | "));
+          test("Summary + company: no double-counted labor or membership rules",
+            !(sc.recs.some((r) => r.title === "Bring labor to the company average") && sc.recs.some((r) => /labor down 2 points/.test(r.title))) &&
+            !(sc.recs.some((r) => /membership gap/.test(r.title)) && sc.recs.some((r) => /memberships 10%/.test(r.title))));
+          test("Summary + company: urgent first, then by dollar impact", sc.recs.every((r, i) => i === 0 || (sc.recs[i - 1].urgent && !r.urgent) || (!!sc.recs[i - 1].urgent === !!r.urgent && sc.recs[i - 1].impact >= r.impact)));
+          const plain = S.buildSummary(data, { wacc: { wacc: 0.09, t: 0 }, forecast: fc, wc });
+          test("Summary without company: unchanged (no company recommendations)", !plain.recs.some((r) => r.company) && plain.compare === null);
         }
         // Hand the same file to the app in the iframe, as if the user had uploaded it.
         const frame = document.getElementById("app");

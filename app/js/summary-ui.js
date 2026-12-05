@@ -87,9 +87,32 @@ function wireChart(fig) {
   hit.addEventListener("pointerleave", () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); });
 }
 
+// Compact version of the Site vs. company scorecard. Full detail is on that tab.
+const CMP_STATUS = { good: "▲ Better", watch: "● In line", concern: "▼ Behind", info: "– Context", na: "– n/a" };
+function compareCard(c) {
+  if (!c) {
+    return `<div class="card"><h3>Site vs. company</h3>
+      <p class="hint">Upload the company-wide workbook on the <a href="#compare">Site vs. company</a> tab to compare this site with the whole company here.</p></div>`;
+  }
+  const keys = ["fourWallMargin", "laborPct", "chemPct", "opexPct", "gaPct", "memberShare", "growth"];
+  const rows = keys.map((k) => c.metrics.find((x) => x.key === k)).filter(Boolean);
+  const p = (x) => (Number.isFinite(x) ? (x * 100).toFixed(1) + "%" : "—");
+  const gap = (x) => (Number.isFinite(x) ? (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toFixed(1) + " pts" : "—");
+  return `<div class="card">
+    <h3>Site vs. company</h3>
+    <p class="hint">${esc(c.periodNote)} Revenue ${fmtUsd(c.site.revenue)} vs. ${fmtUsd(c.perLocation)} for an average location (${c.locations} locations).</p>
+    <table class="fin metrics compare">
+      <thead><tr><th>Measure</th><th>This site</th><th>Company</th><th>Gap</th><th>Status</th><th>Worth a year</th></tr></thead>
+      <tbody>${rows.map((x) => `<tr title="${esc(x.why)}"><th>${esc(x.label)}</th><td>${p(x.site)}</td><td>${p(x.company)}</td><td>${gap(x.gap)}</td>
+        <td><span class="badge ${x.status}">${CMP_STATUS[x.status]}</span></td><td>${x.impact > 0 ? fmtUsd(x.impact) : ""}</td></tr>`).join("")}</tbody>
+    </table>
+    <p class="hint">"Worth a year" = the gap × the site's revenue, if the site ran at the company's rate. Overhead is allocated by head office, so its gap isn't the site manager's to close. All measures: <a href="#compare">Site vs. company</a> tab.</p>
+  </div>`;
+}
+
 export function mountSummary(root) {
   let data = null;
-  const ctx = { wacc: null, forecast: null, wc: null };
+  const ctx = { wacc: null, forecast: null, wc: null, compare: null };
 
   root.innerHTML = `
     <div class="section-head">
@@ -137,12 +160,14 @@ export function mountSummary(root) {
         <h3>Recommendations</h3>
         ${s.recs.length ? `<ol class="recs">${s.recs.map((r) => `
           <li>
-            <div class="rec-head"><strong>${r.urgent ? '<span class="badge concern">Urgent</span> ' : ""}${esc(r.title)}</strong><span class="rec-impact">${fmtUsd(r.impact)} <small>${esc(r.impactLabel)}</small></span></div>
+            <div class="rec-head"><strong>${r.urgent ? '<span class="badge concern">Urgent</span> ' : ""}${r.company ? '<span class="badge info">vs. company</span> ' : ""}${esc(r.title)}</strong><span class="rec-impact">${fmtUsd(r.impact)} <small>${esc(r.impactLabel)}</small></span></div>
             <p>${esc(r.detail)}</p>
             <p class="hint">How calculated: ${esc(r.how)}</p>
           </li>`).join("")}</ol>` : `<p class="hint">No recommendations yet: complete the other tabs.</p>`}
         <p class="hint">Starting points generated from the uploaded workbook and the inputs on the other tabs, urgent items first, then by dollar impact. Check each one before it goes in the client memo.</p>
       </div>
+
+      ${compareCard(s.compare)}
 
       ${mo ? `<div class="grid-2 charts">
         ${lineChart("chart-cars", "Monthly car count", mo.months, [
@@ -189,6 +214,7 @@ export function mountSummary(root) {
   document.addEventListener("cleancar:wacc", (e) => { ctx.wacc = e.detail; render(); });
   document.addEventListener("cleancar:forecast", (e) => { ctx.forecast = e.detail.result; render(); });
   document.addEventListener("cleancar:wc", (e) => { ctx.wc = e.detail.result; render(); });
+  document.addEventListener("cleancar:compare", (e) => { ctx.compare = e.detail.result; render(); });
   root.addEventListener("click", (e) => { if (e.target.dataset.action === "print") window.print(); });
 
   return {

@@ -1,7 +1,7 @@
 // WACC dashboard section. Assumptions (market inputs) are saved in this browser's localStorage;
 // workbook figures are never saved or sent anywhere.
 
-import { computeWacc, defaultAssumptions, exampleAssumptions } from "./wacc.js";
+import { computeWacc, defaultAssumptions, exampleAssumptions, fillFromWorkbook } from "./wacc.js";
 import { esc, fmtNum, fmtPct, fmtUsd, kpi } from "./format.js";
 
 const STORE_KEY = "cleancar.wacc.assumptions.v1";
@@ -28,6 +28,7 @@ function setPath(obj, path, value) {
 export function mountWacc(root) {
   let a = load();
   let data = null;
+  let workbookChecks = [];
 
   const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(a));
 
@@ -145,6 +146,7 @@ export function mountWacc(root) {
     root.querySelector("#wacc-results").innerHTML = `
       ${r.issues.length ? `<div class="notice warn"><strong>To finish the calculation:</strong><ul>${r.issues.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
       ${unsourced.length ? `<div class="notice">Needs a source before it goes in the memo: ${unsourced.map(esc).join(", ")}.</div>` : ""}
+      ${workbookChecks.length ? `<div class="notice warn"><strong>Filled from the workbook. Check before the memo:</strong><ul>${workbookChecks.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>` : ""}
 
       <div class="kpis">
         ${kpi("Site WACC", fmtPct(r.wacc), "This site (private, pure-play)")}
@@ -206,6 +208,7 @@ export function mountWacc(root) {
         <p class="hint">CAPM · pure-play beta with Hamada unlevering/relevering · yield to maturity · capital-structure weights</p>
       </div>
       <div class="section-actions">
+        <button class="secondary" data-action="workbook" disabled title="Upload the site workbook first">Fill from workbook</button>
         <button class="secondary" data-action="example">Fill example values</button>
         <button class="secondary" data-action="reset">Reset to sourced defaults</button>
       </div>
@@ -231,13 +234,23 @@ export function mountWacc(root) {
     if (!action) return;
     if (action === "add-comp") a.comps.push({ name: "", ticker: "", beta: "", equity: "", debt: "", tax: "", include: true, source: "" });
     if (action === "remove-comp") a.comps.splice(Number(e.target.dataset.index), 1);
+    if (action === "workbook") {
+      const f = fillFromWorkbook(a, data);
+      if (!f) return;
+      if (!confirm("Fill these inputs from the uploaded workbook?\n\n• " + f.changes.join("\n• ") +
+        "\n\nEach gets a source note. Your market inputs and comparable companies are not changed.")) return;
+      a = f.a;
+      workbookChecks = f.checks;
+    }
     if (action === "example") {
       if (!confirm("Replace the current inputs with clearly-labeled EXAMPLE values for testing?")) return;
       a = exampleAssumptions();
+      workbookChecks = [];
     }
     if (action === "reset") {
       if (!confirm("Replace your WACC inputs with the sourced market defaults (Dec 2026)? Site tax rate and cost of debt will be blank.")) return;
       a = defaultAssumptions();
+      workbookChecks = [];
     }
     save();
     renderInputs();
@@ -248,6 +261,12 @@ export function mountWacc(root) {
   renderResults();
 
   return {
-    setData(d) { data = d; renderResults(); },
+    setData(d) {
+      data = d;
+      workbookChecks = [];
+      const b = root.querySelector('[data-action="workbook"]');
+      if (b) { b.disabled = !d; b.title = d ? "Fill the site tax rate and cost of debt from the uploaded workbook" : "Upload the site workbook first"; }
+      renderResults();
+    },
   };
 }

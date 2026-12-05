@@ -41,7 +41,8 @@ export function monthlySeries(data) {
   };
 }
 
-// ctx = { wacc: {wacc, t} | null, forecast: runForecast() result | null, wc: analyzeWorkingCapital() result | null }
+// ctx = { wacc: {wacc, t} | null, forecast: runForecast() result | null, wc: analyzeWorkingCapital() result | null,
+//         compare: compareSiteCompany() result | null }
 export function buildSummary(data, ctx = {}) {
   const core = coreFigures(data);
   const fy = core.years;
@@ -135,6 +136,29 @@ export function buildSummary(data, ctx = {}) {
     ? `It earns ${pct(roic)} on its capital, above its ${pct(wacc)} cost of capital, so it creates value.`
     : `It earns ${pct(roic)} on its capital, below its ${pct(wacc)} cost of capital, so on current results it does not cover the return investors require (${usd(economicProfit)} a year).`);
   if (f1 && f1.efnNew > 0) verdict.push(`On the current forecast it will need about ${usd(f1.efnNew)} of outside funding in ${f1.label}.`);
+  const cmp = ctx.compare || null;
+  const cm = (key) => (cmp ? cmp.metrics.find((x) => x.key === key) : null);
+  // When the comparison uses the prior fiscal year, a gap the site has since closed (in the current year shown on
+  // this tab) is reported as closed, not as a problem.
+  const closedSince = {};
+  if (cmp && cmp.siteKey === "py") {
+    const cyVal = { laborPct: m.cy.laborPct, memberShare: m.cy.memberShare };
+    for (const [k, v] of Object.entries(cyVal)) {
+      const x = cm(k);
+      if (x && x.status === "concern" && isNum(v) && (x.better === "higher" ? v >= x.company : v <= x.company)) closedSince[k] = v;
+    }
+  }
+  if (cmp) {
+    const fw = cm("fourWallMargin");
+    const name = (x) => x.label.replace(/ ÷ revenue$/, "").toLowerCase();
+    const behind = cmp.metrics.filter((x) => x.status === "concern" && ["laborPct", "chemPct", "opexPct", "memberShare"].includes(x.key) && !(x.key in closedSince)).map(name);
+    if (fw && fw.gap !== null) {
+      verdict.push(`Against the company as a whole (site FY${cmp.siteYear} vs. calendar ${cmp.coYear}), its 4-wall margin is ${pct(fw.site)} vs. ${pct(fw.company)}` +
+        (behind.length ? `, held back by ${behind.join(", ")}.` : "."));
+    }
+    const closed = Object.entries(closedSince).map(([k, v]) => `${name(cm(k))} (${pct(v)} in ${L.cy} vs. ${pct(cm(k).company)} company-wide)`);
+    if (closed.length) verdict.push(`It has since caught up on ${closed.join(" and ")}.`);
+  }
 
   // ---------- Recommendations (rules-based, each quantified) ----------
   const recs = [];
@@ -167,7 +191,36 @@ export function buildSummary(data, ctx = {}) {
       how: `${Math.round(m.cy.cars).toLocaleString()} cars × $1.00.`,
     });
   }
-  if (m.cy.laborPct !== null && m.cy.laborPct > 0.25) {
+  // Gaps to the company average (Site vs. company tab), each valued at the site's revenue.
+  const companyRec = {
+    laborPct: { title: "Bring labor to the company average", what: "Labor" , tip: "Compare staffing schedules and hours per car with the company's best sites; schedule to the monthly car-count pattern." },
+    chemPct: { title: "Bring chemicals & supplies to the company average", what: "Chemicals and supplies", tip: "Check chemical dilution settings and supply ordering against company standards." },
+    opexPct: { title: "Bring site operating costs to the company average", what: "Site operating costs", tip: "Review utilities, repairs and other site costs line by line against the company's (Site vs. company tab)." },
+  };
+  for (const key of Object.keys(companyRec)) {
+    const x = cm(key);
+    if (!x || x.status !== "concern" || !(x.impact > 0) || key in closedSince) continue;
+    recs.push({
+      title: companyRec[key].title, company: true,
+      impact: x.impact, impactLabel: "lower cost a year",
+      detail: `${companyRec[key].what} ${x.key === "opexPct" ? "are" : "is"} ${pct(x.site)} of revenue at this site vs. ${pct(x.company)} company-wide. ${companyRec[key].tip}`,
+      how: `(${pct(x.site)} − ${pct(x.company)}) × FY${cmp.siteYear} site revenue ${usd(cmp.site.revenue)}.`,
+    });
+  }
+  const ms = cm("memberShare");
+  if (ms && ms.status === "concern" && m.cy.passes && m.cy.revPerMemberMonth && ms.company > 0) {
+    // Members needed for membership revenue to reach the company's share of revenue (revenue held constant).
+    const target = ms.company * m.cy.revenue, now = m.cy.memberRevenue;
+    const addMembers = Math.max(0, Math.round((target - now) / (m.cy.revPerMemberMonth * 12)));
+    if (addMembers > 0) recs.push({
+      title: "Close the membership gap to the company", company: true,
+      impact: addMembers * m.cy.revPerMemberMonth * 12, impactLabel: "more recurring revenue a year",
+      detail: `Unlimited plans are ${pct(ms.site)} of revenue here vs. ${pct(ms.company)} company-wide. Reaching the company's share takes about ${addMembers.toLocaleString()} more members at ${usd2(m.cy.revPerMemberMonth)} a month. Some of this replaces single-wash sales, so the net gain is smaller.`,
+      how: `(${pct(ms.company)} × ${usd(m.cy.revenue)} − ${usd(now)}) ÷ (${usd2(m.cy.revPerMemberMonth)} × 12) = ${addMembers.toLocaleString()} members.`,
+    });
+  }
+  // The generic labor rule is skipped when the company comparison already sizes the labor gap.
+  if (m.cy.laborPct !== null && m.cy.laborPct > 0.25 && !recs.some((r) => r.title === companyRec.laborPct.title)) {
     const gain = m.cy.revenue * 0.02;
     recs.push({
       title: "Bring labor down 2 points of revenue",
@@ -193,6 +246,9 @@ export function buildSummary(data, ctx = {}) {
       how: "Forecast total assets − (liabilities + equity before the plug).",
     });
   }
+  // The company membership gap replaces the generic "grow 10%" rule (same lever, sized to a real target).
+  const generic = recs.findIndex((r) => r.title === "Grow unlimited memberships 10%");
+  if (generic >= 0 && recs.some((r) => r.title === "Close the membership gap to the company")) recs.splice(generic, 1);
   // Urgent items (the site can't pay its way) come first; then opportunities by dollar impact.
   recs.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || b.impact - a.impact);
 
@@ -209,7 +265,7 @@ export function buildSummary(data, ctx = {}) {
 
   return {
     labels: L, m, kpis, verdict, recs, checks, warnings: core.warnings,
-    roic, wacc, economicProfit, investedCapital, nopat, membershipLines: mem.lines,
+    roic, wacc, economicProfit, investedCapital, nopat, membershipLines: mem.lines, compare: cmp,
     monthly: monthlySeries(data),
   };
 }

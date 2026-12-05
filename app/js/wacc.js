@@ -10,7 +10,7 @@
 //   Weights         wD = D/V, wE = E/V from the target capital structure (D/V = (D/E) / (1 + D/E))
 //   WACC            = wD x rD x (1 - t) + wE x rE
 
-import { pick } from "./statements.js";
+import { pick, fiscalYears } from "./statements.js";
 
 export const unleverBeta = (betaL, de, t) => betaL / (1 + (1 - t) * de);
 export const releverBeta = (betaU, de, t) => betaU * (1 + (1 - t) * de);
@@ -263,4 +263,58 @@ export function exampleAssumptions() {
   a.publicFirm.rdSource = ex;
   a.sizePremium = { value: "0", source: "" };
   return a;
+}
+
+// ---------- "Fill from workbook" ----------
+// Fills the site-specific inputs the workbook can supply, each with a source note for the memo:
+//   cost of debt  -> "implied" method: interest (excl. loss on debt extinguishment) / average debt
+//   site tax rate -> effective rate (income tax / pretax income), or 0% for pass-through entities
+// Returns a NEW assumptions object plus a plain-English list of what changed and what to check.
+export function fillFromWorkbook(a, data) {
+  const s = siteFigures(data);
+  if (!s) return null;
+  const fy = fiscalYears(data);
+  const L = { py: fy.py ? "FY" + fy.py : "prior year", cy: fy.cy ? "FY" + fy.cy : "current year" };
+  const usd = (x) => "$" + Math.round(x).toLocaleString();
+  const p2 = (x) => (x * 100).toFixed(2) + "%";
+  const out = JSON.parse(JSON.stringify(a));
+  const changes = [], checks = [];
+
+  if (s.impliedRd !== null) {
+    let src = `Implied: ${L.cy} interest expense excl. loss on debt extinguishment ${usd(s.interest.cy)} ÷ average notes payable & ` +
+      `long-term debt ${usd(s.avgDebt)} (${L.py}–${L.cy} year-ends) = ${p2(s.impliedRd)} (uploaded workbook).`;
+    if (s.interest.py > 0 && Math.abs(s.interest.cy / s.interest.py - 1) > 0.5) {
+      const note = `Interest changed from ${usd(s.interest.py)} to ${usd(s.interest.cy)}${s.extinguishment.cy ? " and debt was extinguished (likely refinanced)" : ""}, ` +
+        "so this average mixes old and new rates. Use the current loan rate if you can get it.";
+      src += " " + note;
+      checks.push(note);
+    }
+    if (s.coverage !== null && s.coverage < 1.5) {
+      checks.push(`Interest coverage is ${s.coverage.toFixed(2)}×, so a lender pricing new debt today would likely charge more than ${p2(s.impliedRd)}.`);
+    }
+    out.debt = { ...out.debt, method: "implied", source: src };
+    changes.push(`Cost of debt: implied from the workbook, ${p2(s.impliedRd)}`);
+  } else {
+    checks.push("The workbook has no interest expense or debt, so the cost of debt was not changed.");
+  }
+
+  if (s.effectiveTax !== null && s.effectiveTax > 0.005) {
+    out.siteTax = { value: (s.effectiveTax * 100).toFixed(2),
+      source: `Effective rate: ${L.cy} income tax ${usd(s.incomeTax.cy)} ÷ pretax income ${usd(s.ebit.cy - s.interest.cy)} (uploaded workbook).` };
+    changes.push(`Site tax rate: effective rate from the workbook, ${p2(s.effectiveTax)}`);
+  } else {
+    out.siteTax = { value: "0",
+      source: `Workbook: ${L.cy} income tax ${usd(s.incomeTax.cy)}${s.ebit.cy - s.interest.cy <= 0 ? " on a pretax loss" : ""}. ` +
+        "The site's entities are pass-through LLCs, so there is no entity-level tax and no tax shield on debt. " +
+        "Alternative: the owners' rate (about 21-25%), as a corporate buyer would use. Explain the choice in the memo." };
+    changes.push("Site tax rate: 0% (the workbook shows no entity-level income tax)");
+    checks.push("A 0% tax rate removes the tax shield on debt. If you use the owners' 21-25% instead, change the rate and its source note.");
+  }
+
+  if (s.bookDV === null) {
+    checks.push("Book equity is zero or negative, so the site's own debt-to-value can't be used. The target structure stays at the comparable companies' median; say so in the memo.");
+  } else {
+    checks.push(`Book debt-to-value is ${p2(s.bookDV)}, compared with the target structure on this tab.`);
+  }
+  return { a: out, changes, checks };
 }
