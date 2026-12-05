@@ -188,7 +188,7 @@ td.good { color: var(--ok); }
 @media print {
   .topbar { position: static; }
   .dash-section[hidden] { display: block !important; }
-  .upload, .section-actions, #fc-inputs, #wc-inputs, #wacc-inputs, .tabs, .install { display: none !important; }
+  .upload, .co-upload, .controls select, .controls input, .section-actions, #fc-inputs, #wc-inputs, #wacc-inputs, .tabs, .install { display: none !important; }
   .card { break-inside: avoid; }
 }
 
@@ -196,3 +196,23 @@ td.good { color: var(--ok); }
   main { padding: 12px; }
   .kpi-value { font-size: 22px; }
 }
+
+/* Site vs. company */
+.co-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.co-upload .privacy, .co-upload .status { flex-basis: 100%; margin: 0; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; }
+.controls label { font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.controls input { width: 80px; }
+.controls .hint { flex-basis: 100%; margin: 0; }
+.dumbbell svg { width: 100%; height: auto; }
+.dumbbell .row-label { font-size: 12px; fill: var(--ink); }
+.dumbbell .link { stroke: #b8c2cf; stroke-width: 2; }
+.dumbbell .grid.zero { stroke: #8a96a6; }
+.dumbbell .dot { stroke: var(--card); stroke-width: 2; }
+.dumbbell .dot.s1 { fill: var(--series-1); } .dumbbell .dot.s2 { fill: var(--series-2); }
+.dumbbell .row:hover .hit { fill: #f2f6fb; }
+table.compare tbody th .why { font-size: 11px; color: var(--muted); white-space: normal; max-width: 360px; line-height: 1.35; }
+table.compare td .badge { margin: 0; }
+.compare-chart { margin-bottom: 16px; }
+.co-upload input[type=file] { display: none; }
+.badge.info { background: #eef1f5; color: var(--muted); }

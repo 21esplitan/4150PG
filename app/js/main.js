@@ -7,6 +7,7 @@ import { mountWacc } from "./wacc-ui.js";
 import { mountForecast } from "./forecast-ui.js";
 import { mountWorkingCapital } from "./working-capital-ui.js";
 import { mountSummary } from "./summary-ui.js";
+import { mountCompare } from "./company-ui.js";
 
 const fileInput = document.getElementById("file");
 const status = document.getElementById("file-status");
@@ -19,7 +20,8 @@ const summary = mountSummary($("section-summary"));
 const workingCapital = mountWorkingCapital($("section-working-capital"));
 const forecast = mountForecast($("section-forecast"));
 const wacc = mountWacc($("section-wacc"));
-const sections = [summary, wacc, forecast, workingCapital];
+const compare = mountCompare($("section-compare"));
+const sections = [summary, wacc, forecast, workingCapital, compare];
 // To add a section: mountX(element) returning { setData(data) }, then push it onto `sections`.
 
 async function handleFile(file) {

@@ -23,6 +23,7 @@
     import * as F from "../js/forecast.js";
     import * as WC from "../js/working-capital.js";
     import * as S from "../js/summary.js";
+    import * as C from "../js/company.js";
 
     const out = document.getElementById("results");
     let fails = 0;
@@ -116,6 +117,32 @@
           Math.abs(sum.economicProfit - (sum.roic - 0.09) * sum.investedCapital) < 1e-6, Math.round(sum.economicProfit).toLocaleString());
         test("Summary: urgent recommendations first, then by dollar impact", sum.recs.length > 0 && sum.recs.every((r, i) => i === 0 || (sum.recs[i - 1].urgent && !r.urgent) || (!!sum.recs[i - 1].urgent === !!r.urgent && sum.recs[i - 1].impact >= r.impact)), sum.recs.map((r) => r.title).join(" | "));
         window.__sum = sum;
+
+        // Site vs. company (?co=/path/to/company dummy.xlsx)
+        const coPath = new URLSearchParams(location.search).get("co");
+        if (coPath) {
+          const coBlob = await (await fetch(coPath)).blob();
+          const coFile = new File([coBlob], coPath.split("/").pop(), { type: coBlob.type });
+          const co = C.extractCompany(await readWorkbook(coFile));
+          test("Company: annual years found", co.years.length >= 2, co.years.join(", "));
+          const y = co.years.at(-1), ci = co.is[y];
+          test("Company: revenue and net income read", ci.revenue > 0 && Number.isFinite(ci.netIncome));
+          test("Company: 4-wall = revenue − cost of sales − site operating costs", Math.abs(ci.fourWall - (ci.revenue - ci.cogs - ci.opex)) < 1e-6);
+          test("Company: operating EBITDA = 4-wall − overhead", Math.abs(ci.opEbitda - (ci.fourWall - ci.ga)) < 1e-6);
+          test("Company: overhead lines found", ci.corporateLines.length >= 5, ci.corporateLines.length + " lines");
+          test("Company: balance sheet years read", Object.keys(co.bs).length >= 2 && co.bs[y].ta > 0 && co.bs[y].debt > 0);
+          test("Company: membership revenue from the monthly sheet", co.monthly && co.monthly.memberRevenue > 0 && co.monthly.lines.length >= 3, co.monthly && co.monthly.lines.length + " lines");
+          test("Site fiscal year ends in September", C.siteFiscalEnd(data) === 9);
+          test("Overlap: FY ending Sep 2025 vs calendar 2025 = 9 months; FY2026 = 3", C.overlapMonths(2025, 9, 2025) === 9 && C.overlapMonths(2026, 9, 2025) === 3 && C.overlapMonths(2027, 9, 2025) === 0);
+          const cmp = C.compareSiteCompany(data, co, { locations: "30" });
+          test("Compare: default pairs the most-overlapping years", cmp.overlap === Math.max(...co.years.flatMap((yy) => [C.overlapMonths(cmp.siteYears.py, 9, yy), C.overlapMonths(cmp.siteYears.cy, 9, yy)])), cmp.periodNote);
+          const lab = cmp.metrics.find((m) => m.key === "laborPct");
+          test("Compare: labor gap $ = (site% − company%) × site revenue", Math.abs(lab.impact - lab.gap * cmp.site.revenue) < 1e-6, Math.round(lab.impact).toLocaleString());
+          const fw = cmp.metrics.find((m) => m.key === "fourWallMargin");
+          test("Compare: margin gap $ = (company − site) × site revenue", Math.abs(fw.impact - (fw.company - fw.site) * cmp.site.revenue) < 1e-6);
+          test("Compare: per-location average = company revenue ÷ locations", Math.abs(cmp.perLocation - cmp.company.revenue / 30) < 1e-6);
+          window.__co = co; window.__cmp = cmp;
+        }
         // Hand the same file to the app in the iframe, as if the user had uploaded it.
         const frame = document.getElementById("app");
         const go = () => {
@@ -125,8 +152,19 @@
           input.files = dt.files;
           input.dispatchEvent(new Event("change"));
         };
-        if (frame.contentDocument && frame.contentDocument.readyState === "complete") go();
-        else frame.addEventListener("load", go, { once: true });
+        const goCo = async () => {
+          const coPath = new URLSearchParams(location.search).get("co");
+          if (!coPath) return;
+          const b = await (await fetch(coPath)).blob();
+          const input = frame.contentDocument.getElementById("co-file");
+          const dt = new DataTransfer();
+          dt.items.add(new File([b], coPath.split("/").pop(), { type: b.type }));
+          input.files = dt.files;
+          input.dispatchEvent(new Event("change"));
+        };
+        const goBoth = () => { go(); goCo(); };
+        if (frame.contentDocument && frame.contentDocument.readyState === "complete") goBoth();
+        else frame.addEventListener("load", goBoth, { once: true });
       } catch (e) {
         test("Workbook loads", false, e.message);
       }

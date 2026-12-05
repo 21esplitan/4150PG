@@ -89,6 +89,15 @@ Each owner documents their process (inputs, workbook cells/tabs used, formulas, 
 - [x] Quantified recommendations (urgent items first, then by dollar impact), each showing how it was calculated
 - [ ] Team reviews the recommendations and picks the ones for the memo
 
+#### Site vs. company (optional second upload)
+- [x] Upload the **company-wide (consolidated) workbook** on the Site vs. company tab; read only in the browser like the site file
+- [x] Reads any layout with an "Account" / "Financial Row" header row and one column per year (calendar years, month columns, a "Total" column); rows found by label
+- [x] Maps both files into common categories (site labor, chemicals & supplies, site operating costs, overhead, 4-wall income, operating EBITDA) because the account numbers and layouts differ
+- [x] Scorecard: site vs. company on cost ratios, margins, membership share, growth, leverage and DSO, with the **dollar value of each gap** at the company's rate
+- [x] Matches the site's fiscal year (Oct–Sep) to the company's calendar year with the most overlap and says how many months overlap; both can be changed
+- [x] Revenue per location (number of locations is an input, default 30) and the site's share of company revenue
+- [ ] Check the overhead mapping (which company accounts count as G&A) against the real file
+
 ---
 
 ## Requirements checklist
@@ -146,9 +155,11 @@ app/
     wacc.js / wacc-ui.js                      #1 Cost of capital
     forecast.js / forecast-ui.js              #2 Three-statement forecast, EFN, cash flow, FCF
     working-capital.js / working-capital-ui.js  #3 DSO, DIO, DPO, CCC, benchmark gaps, credit policy
+    company.js / company-ui.js                Site vs. company: reads the consolidated workbook, common categories, scorecard
   tests/index.html      Unit tests (local development only)
 scripts/
   make_dummy.py       Makes a scrambled copy of a workbook that is safe to share (run it yourself)
+                      For the company-wide workbook add --names-file (see the top of the script)
 ```
 
 **Adding a section:** create `js/<name>.js` (calculations) and `js/<name>-ui.js` exporting
@@ -165,7 +176,8 @@ python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
 - App: http://127.0.0.1:8765/app/
-- Tests: http://127.0.0.1:8765/app/tests/ (add `?wb=/<dummy file>.xlsx` to also load a dummy workbook)
+- Tests: http://127.0.0.1:8765/app/tests/ (add `?wb=/<dummy file>.xlsx` to also load a dummy workbook,
+  and `&co=/<company dummy file>.xlsx` for the company-wide one)
 
 ## Deployment
 

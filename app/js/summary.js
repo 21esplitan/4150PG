@@ -12,7 +12,7 @@ const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 
 // Revenue from unlimited / membership products: every account line (not a "Total -" line) whose
 // name mentions "unlimited", e.g. 41012 Monthly Unlimited, 42001 Annual Unlimited.
-function membershipRevenue(data) {
+export function membershipRevenue(data) {
   const out = { py: 0, cy: 0, lines: [] };
   for (const l of data.is) {
     if (!/^\d+\s*-\s*.*unlimited/i.test(l.label) || /^total/i.test(l.label) || !l.hasNumber) continue;
