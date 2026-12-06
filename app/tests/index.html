@@ -102,6 +102,11 @@
           Math.abs(y1.is.revenue - core.is.cy.revenue * (1 + fc.growth)) < 0.01);
         test("Forecast: zero growth & default ratios reproduce base-year cost structure",
           (() => { const z = F.runForecast(core, { carGrowth: "0", priceGrowth: "0" }); return Math.abs(z.forecast[0].is.cos - core.is.cy.cos) < 1; })());
+        test("Forecast: capex defaults to the 5% maintenance level", fc.defaults.capexPct === F.CAPEX_DEFAULT && Math.abs(fc.forecast[0].cf.capex - 0.05 * fc.forecast[0].is.revenue) < 0.01);
+        test("Forecast: negative base-year lines are held flat, not grown with revenue",
+          fc.held.every((k) => fc.forecast.every((yy) => yy.bs[{ apPct: "ap", ccPct: "cc", accruedPct: "accrued", deferredPct: "deferred", cashPct: "cash", arPct: "ar", invPct: "inventory", prepaidPct: "prepaid" }[k]] === core.bs.cy[{ apPct: "ap", ccPct: "cc", accruedPct: "accrued", deferredPct: "deferred", cashPct: "cash", arPct: "ar", invPct: "inventory", prepaidPct: "prepaid" }[k]])), fc.held.join(", ") || "none negative");
+        const fcTax = F.runForecast(core, {}, { taxRate: 0.21 });
+        test("Forecast: tax rate defaults to the Cost of Capital tab's", Math.abs(fcTax.taxRate - 0.21) < 1e-12 && fcTax.taxFromWacc && F.runForecast(core, { taxRate: "10" }, { taxRate: 0.21 }).taxRate === 0.1);
         const fcEq = F.runForecast(core, { plug: "equity" });
         test("Forecast: equity plug also balances", fcEq.forecast.every((y) => Math.abs(y.bs.ta - y.bs.tle) < 0.01 && y.cf.ties));
         const wc = WC.analyzeWorkingCapital(core, {}, 0.10);
@@ -109,6 +114,10 @@
         test("Working capital: DSO = AR ÷ (revenue/365)", Math.abs(wc.cy.dso - dsoHand) < 1e-9, wc.cy.dso.toFixed(2));
         test("Working capital: CCC = DIO + DSO − DPO", Math.abs(wc.cy.ccc - (wc.cy.dio + wc.cy.dso - wc.cy.dpo)) < 1e-9, wc.cy.ccc.toFixed(2));
         test("Credit policy: produces a net profit change", wc.credit && Number.isFinite(wc.credit.net), wc.credit && Math.round(wc.credit.net).toLocaleString());
+        test("Credit policy: flags a change under 0.1% of revenue as too small to matter", wc.credit.material === (Math.abs(wc.credit.net) >= 0.001 * core.is.cy.revenue));
+        test("Working capital: a debit payable counts as zero supplier days", Math.abs(wc.cy.payables - Math.max(0, core.bs.cy.ap)) < 1e-9 && wc.cy.dpo >= 0);
+        const wcCC = WC.analyzeWorkingCapital(core, { includeCC: true }, 0.10);
+        test("Working capital: credit cards add only credit balances", Math.abs(wcCC.cy.payables - (Math.max(0, core.bs.cy.ap) + Math.max(0, core.bs.cy.cc))) < 1e-9);
         window.__core = core; window.__fc = fc; window.__wc = wc;
 
         // Executive summary (#4)
@@ -116,12 +125,14 @@
         const monthlyTotal = data.monthly.filter((r) => r.fy === "CY").reduce((a, r) => a + r.cars, 0);
         test("Monthly CY car counts add to the annual statistical line", Math.abs(monthlyTotal - core.is.cy.cars) < 1, `${monthlyTotal} vs ${core.is.cy.cars}`);
         const sum = S.buildSummary(data, { wacc: { wacc: 0.09, t: 0 }, forecast: fc, wc });
-        test("Summary: six headline measures with a status", sum.kpis.length === 6 && sum.kpis.every((k) => ["good", "watch", "concern", "na"].includes(k.status)));
+        test("Summary: four headline measures plus two more, each with a status", sum.kpis.length === 4 && sum.more.length === 2 && [...sum.kpis, ...sum.more].every((k) => ["good", "watch", "concern", "na"].includes(k.status)));
+        test("Summary: headline sentence and flag lists", typeof sum.headline === "string" && sum.headline.length > 20 && sum.flags.working.length + sum.flags.notWorking.length > 0 && sum.flags.working.length <= 5 && sum.flags.notWorking.length <= 5);
         test("Summary: 4-wall margin = (revenue − cost of sales − opex) ÷ revenue",
           Math.abs(sum.m.cy.fourWallMargin - (core.is.cy.revenue - core.is.cy.cos - core.is.cy.opex) / core.is.cy.revenue) < 1e-12);
         test("Summary: economic profit = (ROIC − WACC) × invested capital",
           Math.abs(sum.economicProfit - (sum.roic - 0.09) * sum.investedCapital) < 1e-6, Math.round(sum.economicProfit).toLocaleString());
-        test("Summary: urgent recommendations first, then by dollar impact", sum.recs.length > 0 && sum.recs.every((r, i) => i === 0 || (sum.recs[i - 1].urgent && !r.urgent) || (!!sum.recs[i - 1].urgent === !!r.urgent && sum.recs[i - 1].impact >= r.impact)), sum.recs.map((r) => r.title).join(" | "));
+        const ordered = (recs) => { const o = { urgent: 0, action: 1, cash: 2 }; return recs.every((r, i) => i === 0 || o[recs[i - 1].kind] < o[r.kind] || (recs[i - 1].kind === r.kind && (r.kind !== "action" || recs[i - 1].impact >= r.impact))); };
+        test("Summary: urgent first, then actions by profit a year, then one-time cash", sum.recs.length > 0 && ordered(sum.recs), sum.recs.map((r) => r.title).join(" | "));
         window.__sum = sum;
 
         // Site vs. company (?co=/path/to/company dummy.xlsx)
@@ -141,7 +152,11 @@
           test("Site fiscal year ends in September", C.siteFiscalEnd(data) === 9);
           test("Overlap: FY ending Sep 2025 vs calendar 2025 = 9 months; FY2026 = 3", C.overlapMonths(2025, 9, 2025) === 9 && C.overlapMonths(2026, 9, 2025) === 3 && C.overlapMonths(2027, 9, 2025) === 0);
           const cmp = C.compareSiteCompany(data, co, { locations: "30" });
-          test("Compare: default pairs the most-overlapping years", cmp.overlap === Math.max(...co.years.flatMap((yy) => [C.overlapMonths(cmp.siteYears.py, 9, yy), C.overlapMonths(cmp.siteYears.cy, 9, yy)])), cmp.periodNote);
+          test("Compare: default uses the site's latest year", cmp.siteKey === "cy" && cmp.overlap === Math.max(...co.years.map((yy) => C.overlapMonths(cmp.siteYears.cy, 9, yy))), cmp.periodNote);
+          test("Compare: biggest gap is a cost line, never the 4-wall total", cmp.gaps.every((g) => ["laborPct", "chemPct", "opexPct"].includes(g.key)));
+          const da = cmp.metrics.find((m) => m.key === "debtAssets"), cby = cmp.companyBS;
+          test("Compare: company debt ÷ assets leaves out right-of-use lease assets", !Number.isFinite(da.company) || Math.abs(da.company - cby.debt / (cby.ta - (cby.rou || 0))) < 1e-9, cby.rou ? "lease assets excluded" : "none in file");
+          test("Compare: overhead is context, not graded", ["info", "na"].includes(cmp.metrics.find((m) => m.key === "gaPct").status));
           const lab = cmp.metrics.find((m) => m.key === "laborPct");
           test("Compare: labor gap $ = (site% − company%) × site revenue", Math.abs(lab.impact - lab.gap * cmp.site.revenue) < 1e-6, Math.round(lab.impact).toLocaleString());
           const fw = cmp.metrics.find((m) => m.key === "fourWallMargin");
@@ -152,15 +167,16 @@
           // Executive summary with the comparison
           const sc = S.buildSummary(data, { wacc: { wacc: 0.09, t: 0 }, forecast: fc, wc, compare: cmp });
           test("Summary + company: verdict mentions the company", sc.verdict.some((v) => /company as a whole/.test(v)));
-          const coRecs = sc.recs.filter((r) => r.company);
-          test("Summary + company: cost gaps become recommendations valued like the tab",
-            coRecs.length > 0 && coRecs.filter((r) => !/membership/i.test(r.title)).every((r) => cmp.metrics.some((m) => Math.abs(m.impact - r.impact) < 1e-6)), coRecs.map((r) => r.title).join(" | "));
+          const coRecs = sc.recs.filter((r) => r.company && !/membership/i.test(r.title));
+          test("Summary + company: cost gaps sized on the site's current year",
+            coRecs.every((r) => { const v = Object.values(sc.vsCompany).find((x) => x && Math.abs(x.worth - r.impact) < 1e-6); return v && Math.abs(v.worth - (v.key === "fourWallMargin" ? -v.gap : v.gap) * sc.m.cy.revenue) < 1e-6; }), coRecs.map((r) => r.title).join(" | ") || "no cost gaps");
           test("Summary + company: no double-counted labor or membership rules",
             !(sc.recs.some((r) => r.title === "Bring labor to the company average") && sc.recs.some((r) => /labor down 2 points/.test(r.title))) &&
             !(sc.recs.some((r) => /membership gap/.test(r.title)) && sc.recs.some((r) => /memberships 10%/.test(r.title))));
-          test("Summary + company: urgent first, then by dollar impact", sc.recs.every((r, i) => i === 0 || (sc.recs[i - 1].urgent && !r.urgent) || (!!sc.recs[i - 1].urgent === !!r.urgent && sc.recs[i - 1].impact >= r.impact)));
+          test("Summary + company: urgent first, then actions by profit, then cash", ordered(sc.recs));
+          test("Summary + company: margin tile compares with the company", sc.kpis[0].status === sc.vsCompany.fourWallMargin.status);
           const plain = S.buildSummary(data, { wacc: { wacc: 0.09, t: 0 }, forecast: fc, wc });
-          test("Summary without company: unchanged (no company recommendations)", !plain.recs.some((r) => r.company) && plain.compare === null);
+          test("Summary without company: no company recommendations", !plain.recs.some((r) => r.company) && plain.compare === null);
         }
         // Hand the same file to the app in the iframe, as if the user had uploaded it.
         const frame = document.getElementById("app");

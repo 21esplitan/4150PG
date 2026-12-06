@@ -66,7 +66,6 @@ button.link.danger:hover { color: var(--err); }
 
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
-.kpi:first-child { border-color: var(--brand); background: var(--brand-soft); }
 .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .kpi-value { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
@@ -186,10 +185,20 @@ td.good { color: var(--ok); }
 .chart-table summary { font-size: 12px; color: var(--brand); cursor: pointer; margin-top: 6px; }
 
 @media print {
-  .topbar { position: static; }
-  .dash-section[hidden] { display: block !important; }
-  .upload, .co-upload, .controls select, .controls input, .section-actions, #fc-inputs, #wc-inputs, #wacc-inputs, .tabs, .install { display: none !important; }
-  .card { break-inside: avoid; }
+  /* Prints the tab on screen. On the Overview that is one page: the details and assumptions stay out. */
+  @page { margin: 12mm; }
+  body { background: #fff; font-size: 12px; }
+  .topbar { position: static; background: #fff; color: var(--ink); padding: 0; }
+  .upload, .co-upload, .controls select, .controls input, .section-actions, .assumptions-panel, details.more, .tabs, .install, .replace, .foot-note, .chart-table, .info-dot { display: none !important; }
+  main { padding: 0; }
+  .dash-section { margin-top: 8px; }
+  .card, .kpi, .chart { break-inside: avoid; box-shadow: none; }
+  #section-summary .card, #section-summary .kpis, #section-summary .grid-2 { margin-bottom: 8px; }
+  #section-summary .card { padding: 10px 12px; }
+  #section-summary .kpi-value { font-size: 22px; }
+  #section-summary .flag li, #section-summary .actions p, #section-summary .funding p { font-size: 11.5px; }
+  #section-summary .grid-2 { grid-template-columns: 1fr 1fr; }
+  #section-summary .kpis.exec { grid-template-columns: repeat(4, 1fr); }
 }
 
 @media (max-width: 600px) {
@@ -216,3 +225,64 @@ table.compare td .badge { margin: 0; }
 .compare-chart { margin-bottom: 16px; }
 .co-upload input[type=file] { display: none; }
 .badge.info { background: #eef1f5; color: var(--muted); }
+
+/* ---------- Executive layout ---------- */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+body.loaded #drop-zone { display: none; }
+.replace { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 8px; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.replace:hover { background: rgba(255,255,255,.2); }
+.replace[hidden] { display: none; }
+
+.headline { border-left: 4px solid var(--brand); padding: 18px 20px; }
+.headline-text { margin: 0 0 4px; font-size: 20px; font-weight: 650; line-height: 1.35; }
+.headline .hint a { color: var(--brand); }
+
+.kpis.exec { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.kpi-label { display: flex; align-items: center; gap: 6px; }
+.info-dot { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); font-size: 9px; font-weight: 700; color: var(--muted); text-transform: none; cursor: help; }
+.kpi-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
+.kpi-foot .badge { margin: 0; }
+.kpi[title] { cursor: help; }
+
+.flags .flag { border-top-width: 4px; }
+.flag.good { border-top-color: var(--ok); }
+.flag.bad { border-top-color: var(--err); }
+.flag ul { margin: 0; padding-left: 18px; }
+.flag li { margin-bottom: 6px; font-size: 14px; line-height: 1.45; }
+.flag.good li::marker { color: var(--ok); }
+.flag.bad li::marker { color: var(--err); }
+
+.actions, .funding { margin: 0; padding-left: 20px; }
+.funding { list-style: none; padding-left: 0; }
+.actions li, .funding li { margin-bottom: 12px; }
+.actions p, .funding p { margin: 3px 0 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.rec-impact small { margin-left: 2px; }
+h3 .hint { font-weight: 400; margin-left: 6px; }
+
+details.more { margin-top: 8px; }
+details.more > summary, details.assumptions-panel > summary {
+  cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 8px;
+  background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font-weight: 600; font-size: 14px; margin-bottom: 14px;
+}
+details.more > summary::-webkit-details-marker, details.assumptions-panel > summary::-webkit-details-marker { display: none; }
+details.more > summary::before, details.assumptions-panel > summary::before { content: "▸"; color: var(--muted); }
+details[open].more > summary::before, details[open].assumptions-panel > summary::before { content: "▾"; }
+details.more > summary:hover, details.assumptions-panel > summary:hover { border-color: var(--brand); color: var(--brand); }
+.panel-actions { display: flex; gap: 8px; margin-bottom: 12px; }
+
+.co-upload.done { padding: 10px 16px; border-style: solid; }
+.co-upload.done .co-help { display: none; }
+.co-upload.done .file-button { background: #fff; color: var(--brand); border: 1px solid var(--line); padding: 6px 12px; }
+.muted-strong { color: var(--ink); font-weight: 600; }
+.kpis.exec { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kpis.exec .kpi:first-child { border-color: var(--line); border-top-width: 4px; }
+.kpis.exec .kpi.status-good { border-top-color: var(--ok); }
+.kpis.exec .kpi.status-watch { border-top-color: var(--warn-line); }
+.kpis.exec .kpi.status-concern { border-top-color: var(--err); }
+.kpis.exec .kpi-value { font-size: 28px; }
+@media (max-width: 900px) { .kpis.exec { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .kpis.exec { grid-template-columns: 1fr; } }
+.actions .rec-head strong, .funding .rec-head strong { font-size: 14.5px; }
+.actions li::marker { font-weight: 700; color: var(--muted); }
+.dumbbell.compact .row-label { font-size: 13px; }
+.dumbbell.compact .tick { font-size: 12px; }

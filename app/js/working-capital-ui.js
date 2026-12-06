@@ -16,6 +16,7 @@ function setPath(o, p, v) {
 export function mountWorkingCapital(root) {
   const d = wcDefaults();
   let a = STORE.load();
+  delete a.costBasis; // option removed: days always use total cost of sales, matching the benchmark
   a = { ...d, ...a, bench: { ...d.bench, ...(a.bench || {}) }, credit: { ...d.credit, ...(a.credit || {}) } };
   let core = null;
   let waccValue = null;
@@ -23,15 +24,15 @@ export function mountWorkingCapital(root) {
   root.innerHTML = `
     <div class="section-head">
       <div>
-        <h2>3. Short-Term Asset Management</h2>
-        <p class="hint">DSO · DIO · DPO · cash conversion cycle · benchmark gaps · credit-policy change</p>
+        <h2>Working Capital</h2>
+        <p class="hint">How long cash is tied up in receivables and supplies, against a benchmark, and a credit-policy test</p>
       </div>
       <div class="section-actions">
         <button class="secondary" data-action="reset">Reset assumptions</button>
       </div>
     </div>
     <div id="wc-results"><p class="hint card">Upload the site workbook to measure working capital.</p></div>
-    <div id="wc-inputs"></div>
+    <details class="assumptions-panel"><summary>Edit assumptions</summary><div id="wc-inputs"></div></details>
   `;
 
   const input = (path, { unit = "", placeholder = "", cls = "" } = {}) =>
@@ -47,11 +48,10 @@ export function mountWorkingCapital(root) {
           <h3>Measurement choices</h3>
           <table class="form-table compact">
             <tr><th>Balances</th><td>${sel("balances", [["yearend", "Year-end"], ["average", "Average of the two year-ends"]])}</td></tr>
-            <tr><th>Cost basis for DIO &amp; DPO</th><td>${sel("costBasis", [["cos", "Total cost of sales"], ["cosExLabor", "Cost of sales excl. labor"]])}</td></tr>
-            <tr><th>Payables</th><td><label><input type="checkbox" data-path="includeCC"${a.includeCC ? " checked" : ""}> include credit cards payable</label></td></tr>
-            <tr><th>Cost of capital</th><td>${input("k", { unit: "%", placeholder: waccValue !== null ? (waccValue * 100).toFixed(2) + " (§1)" : "use §1 WACC" })}</td></tr>
+            <tr><th>Payables</th><td><label><input type="checkbox" data-path="includeCC"${a.includeCC ? " checked" : ""}> include credit cards payable (credit balances only)</label></td></tr>
+            <tr><th>Cost of capital</th><td>${input("k", { unit: "%", placeholder: waccValue !== null ? (waccValue * 100).toFixed(2) + " (WACC)" : "use WACC" })}</td></tr>
           </table>
-          <p class="hint">Leave cost of capital blank to use the WACC from section 1. MCW's cost of revenue includes labor, so "Total cost of sales" matches the benchmark.</p>
+          <p class="hint">Leave cost of capital blank to use the WACC from the Cost of Capital tab. Days use total cost of sales (including labor), as Mister Car Wash's cost of revenue does, so the benchmark matches.</p>
         </div>
         <div class="card">
           <h3>Benchmark</h3>
@@ -74,7 +74,7 @@ export function mountWorkingCapital(root) {
             <tr><th>Cash discount offered</th><td>${input("credit.discount", { unit: "%", cls: "short" })} taken by ${input("credit.takeDiscount", { unit: "%", cls: "short" })}</td></tr>
             <tr><th>Variable cost ratio</th><td>${input("credit.vcRatio", { unit: "%", placeholder: "cost of sales ÷ revenue" })}</td></tr>
           </table>
-          <p class="hint">Defaults test tightening fleet/dealer terms to net 30. Edit to test any policy.</p>
+          <p class="hint">Defaults test tightening fleet terms to net 30. Current DSO treats every receivable as fleet; receivables may also include card payments not yet paid out, which would overstate fleet DSO.</p>
         </div>
       </div>
     `;
@@ -91,7 +91,8 @@ export function mountWorkingCapital(root) {
       ? `<td>${(x.days > 0 ? "+" : "") + fmtDays(x.days)}</td><td class="${x.worse ? "bad" : "good"}">${fmtUsd(x.cash)}</td><td>${x.worse && x.value !== null ? fmtUsd(x.value) : "—"}</td>`
       : "<td>—</td><td>—</td><td>—</td>";
     const verdict = c && c.net !== null
-      ? (c.net >= 0 ? `<span class="pass">Adopt: adds ${fmtUsd(c.net)} of pretax profit a year.</span>` : `<span class="fail">Reject: costs ${fmtUsd(-c.net)} of pretax profit a year.</span>`)
+      ? (!c.material ? `<span class="muted-strong">Too small to matter: ${c.net >= 0 ? "adds" : "costs"} ${fmtUsd(Math.abs(c.net))} of pretax profit a year (under 0.1% of revenue). Receivables aren't where this site's cash is tied up.</span>`
+        : c.net >= 0 ? `<span class="pass">Adopt: adds ${fmtUsd(c.net)} of pretax profit a year.</span>` : `<span class="fail">Reject: costs ${fmtUsd(-c.net)} of pretax profit a year.</span>`)
       : "";
     const unsourced = !String(a.bench.source || "").trim();
 
@@ -168,7 +169,7 @@ export function mountWorkingCapital(root) {
   document.addEventListener("cleancar:wacc", (e) => {
     waccValue = Number.isFinite(e.detail?.wacc) ? e.detail.wacc : null;
     const k = root.querySelector('[data-path="k"]');
-    if (k) k.placeholder = waccValue !== null ? (waccValue * 100).toFixed(2) + " (§1)" : "use §1 WACC";
+    if (k) k.placeholder = waccValue !== null ? (waccValue * 100).toFixed(2) + " (WACC)" : "use WACC";
     renderResults();
   });
 

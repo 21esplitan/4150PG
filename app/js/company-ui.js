@@ -4,7 +4,7 @@
 
 import { readWorkbook } from "./xlsx-reader.js";
 import { extractCompany, compareSiteCompany } from "./company.js";
-import { esc, fmtPct, fmtUsd, fmtNum, store } from "./format.js";
+import { esc, fmtPct, fmtUsd, fmtNum, fmtShort, store } from "./format.js";
 
 const settings = store("cleancar.compare.v1", () => ({ locations: "30", siteKey: "", coYear: "" }));
 const STATUS = {
@@ -28,10 +28,12 @@ function fmtGap(v, kind) {
 }
 
 // Dumbbell chart: site vs. company for every percentage measure. One axis (percent of revenue or %).
-function dumbbell(metrics) {
-  const rows = metrics.filter((m) => m.fmt === "pct" && Number.isFinite(m.site) && Number.isFinite(m.company));
+// compact: a narrower chart with short row names, for a half-width card on the Overview.
+export function dumbbell(metrics, { keys = null, names = {}, compact = false, title = "Site vs. company, % measures", note = "Hover a row for its values. The table below has every measure, including the ones not in percent." } = {}) {
+  const rows = (keys ? keys.map((k) => metrics.find((m) => m.key === k)).filter(Boolean) : metrics)
+    .filter((m) => m.fmt === "pct" && Number.isFinite(m.site) && Number.isFinite(m.company));
   if (!rows.length) return "";
-  const W = 680, rowH = 30, m = { l: 230, r: 24, t: 26, b: 26 };
+  const W = compact ? 420 : 680, rowH = compact ? 38 : 30, m = compact ? { l: 110, r: 16, t: 20, b: 26 } : { l: 230, r: 24, t: 26, b: 26 };
   const H = m.t + m.b + rows.length * rowH;
   const vals = rows.flatMap((r) => [r.site, r.company]);
   const lo = Math.min(0, Math.floor(Math.min(...vals) * 10) / 10), hi = Math.max(0.1, Math.ceil(Math.max(...vals) * 10) / 10);
@@ -40,8 +42,8 @@ function dumbbell(metrics) {
   const step = (hi - lo) > 0.6 ? 0.2 : 0.1;
   for (let t = lo; t <= hi + 1e-9; t += step) ticks.push(Math.round(t * 100) / 100);
   return `
-    <figure class="chart dumbbell" aria-label="Site vs. company, percent measures">
-      <figcaption><span class="chart-title">Site vs. company, % measures</span>
+    <figure class="chart dumbbell${compact ? " compact" : ""}" aria-label="Site vs. company, percent measures">
+      <figcaption><span class="chart-title">${esc(title)}</span>
         <span class="legend"><span><i class="s1"></i>This site</span><span><i class="s2"></i>Company</span></span>
       </figcaption>
       <div class="chart-box">
@@ -52,7 +54,7 @@ function dumbbell(metrics) {
             return `<g class="row">
               <title>${esc(r.label)}: site ${fmtPct(r.site, 1)}, company ${fmtPct(r.company, 1)} (${STATUS[r.status].text.toLowerCase()})</title>
               <rect class="hit" x="0" y="${y - rowH / 2}" width="${W}" height="${rowH}" fill="transparent"/>
-              <text class="row-label" x="${m.l - 12}" y="${y + 4}" text-anchor="end">${esc(r.label)}</text>
+              <text class="row-label" x="${m.l - 12}" y="${y + 4}" text-anchor="end">${esc(names[r.key] || r.label)}</text>
               <line class="link" x1="${x(r.site)}" x2="${x(r.company)}" y1="${y}" y2="${y}"/>
               <circle class="dot s2" cx="${x(r.company)}" cy="${y}" r="6"/>
               <circle class="dot s1" cx="${x(r.site)}" cy="${y}" r="6"/>
@@ -60,7 +62,7 @@ function dumbbell(metrics) {
           }).join("")}
         </svg>
       </div>
-      <p class="hint">Hover a row for its values. The table below has every measure, including the ones not in percent.</p>
+      ${note ? `<p class="hint">${esc(note)}</p>` : ""}
     </figure>`;
 }
 
@@ -71,8 +73,8 @@ export function mountCompare(root) {
   root.innerHTML = `
     <div class="section-head">
       <div>
-        <h2>Site vs. company</h2>
-        <p class="hint">How this location compares with the whole company, measure by measure, and what each gap is worth</p>
+        <h2>Site vs. Company</h2>
+        <p class="hint">How this location compares with the whole company, and what each gap is worth a year</p>
       </div>
       <div class="section-actions"><button class="secondary" data-action="print">Print / save as PDF</button></div>
     </div>
@@ -81,8 +83,8 @@ export function mountCompare(root) {
         <input type="file" id="co-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
         <span id="co-file-label">Choose company-wide workbook (.xlsx)</span>
       </label>
-      <span class="hint">The consolidated statements for all locations. Any layout with an "Account" header row and one column per year.</span>
-      <p class="privacy">🔒 Read only in this browser, like the site file. Never uploaded, stored, or sent anywhere.</p>
+      <span class="hint co-help">The consolidated statements for all locations. Any layout with an "Account" header row and one column per year.</span>
+      <p class="privacy co-help">🔒 Read only in this browser, like the site file. Never uploaded, stored, or sent anywhere.</p>
       <p id="co-status" class="status"></p>
     </section>
     <div id="co-body"></div>`;
@@ -100,7 +102,8 @@ export function mountCompare(root) {
       companyFile = file.name;
       status.className = "status ok";
       status.textContent = `Loaded: ${company.title} (${file.name}), years ${company.years.join(", ")}. Data stays in this browser tab.`;
-      root.querySelector("#co-file-label").textContent = "Replace company workbook";
+      root.querySelector("#co-file-label").textContent = "Replace company file";
+      root.querySelector(".co-upload").classList.add("done");
     } catch (ex) {
       console.error(ex);
       company = null;
@@ -143,20 +146,24 @@ export function mountCompare(root) {
       <div class="card controls">
         <label>Site year <select data-opt="siteKey">${yearOpt("py")}${yearOpt("cy")}</select></label>
         <label>Company year <select data-opt="coYear">${r.coYears.map((y) => `<option${y === r.coYear ? " selected" : ""}>${y}</option>`).join("")}</select></label>
-        <label>Company locations <input data-opt="locations" type="number" min="1" step="1" value="${esc(opts.locations ?? r.locations)}"></label>
-        <p class="hint">${esc(r.periodNote)}${r.overlap < 12 ? " Ratios are compared, so the offset matters less than it would for dollars." : ""}</p>
+        <label>Locations open all year <input data-opt="locations" type="number" min="1" step="1" value="${esc(opts.locations ?? r.locations)}"></label>
+        <p class="hint">${esc(r.periodNote)}${r.overlap < 12 ? " Ratios are compared, so the offset matters less than it would for dollars." : ""} Count only locations open the whole company year; sites that opened during the year pull the per-location average down.</p>
       </div>
 
       <div class="card verdict"><p>${r.verdict.map(esc).join(" ")}</p></div>
 
       <div class="kpis">
-        <div class="kpi"><div class="kpi-label">Site revenue</div><div class="kpi-value">${fmtUsd(r.site.revenue)}</div><div class="kpi-sub">FY${r.siteYear}</div></div>
-        <div class="kpi"><div class="kpi-label">Company revenue per location</div><div class="kpi-value">${fmtUsd(r.perLocation)}</div><div class="kpi-sub">${fmtUsd(r.company.revenue)} ÷ ${r.locations} locations, ${r.coYear}</div></div>
+        <div class="kpi"><div class="kpi-label">Site revenue</div><div class="kpi-value">${fmtShort(r.site.revenue)}</div><div class="kpi-sub">FY${r.siteYear}</div></div>
+        <div class="kpi"><div class="kpi-label">Company revenue per location</div><div class="kpi-value">${fmtShort(r.perLocation)}</div><div class="kpi-sub">${fmtShort(r.company.revenue)} ÷ ${r.locations} locations, ${r.coYear}</div></div>
         <div class="kpi"><div class="kpi-label">Site share of company revenue</div><div class="kpi-value">${fmtPct(r.revShare, 1)}</div><div class="kpi-sub">Average site: ${fmtPct(1 / r.locations, 1)}${r.carShare !== null ? ` · share of company cars: ${fmtPct(r.carShare, 1)}` : ""}</div></div>
-        <div class="kpi"><div class="kpi-label">Biggest gap</div><div class="kpi-value">${r.gaps.length ? fmtUsd(r.gaps[0].impact) : "—"}</div><div class="kpi-sub">${r.gaps.length ? esc(r.gaps[0].label) + " a year, at the company's rate" : "No cost or margin gaps behind the company"}</div></div>
+        <div class="kpi"><div class="kpi-label">Biggest gap</div><div class="kpi-value">${r.gaps.length ? fmtShort(r.gaps[0].impact) : "—"}</div><div class="kpi-sub">${r.gaps.length ? esc(r.gaps[0].label) + " a year, at the company's rate" : "No cost or margin gaps behind the company"}</div></div>
       </div>
 
-      <div class="charts compare-chart">${dumbbell(r.metrics)}</div>
+      <div class="charts compare-chart">${dumbbell(r.metrics, {
+        // Revenue-based measures only, so the axis stays readable; net margin and leverage are in the table.
+        keys: ["fourWallMargin", "laborPct", "chemPct", "opexPct", "gaPct", "opEbitdaMargin", "memberShare", "growth"],
+        title: "Site vs. company, % of revenue",
+      })}</div>
 
       <div class="card">
         <h3>Scorecard</h3>

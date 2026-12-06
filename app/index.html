@@ -24,34 +24,33 @@
       </div>
       <div class="topbar-actions">
         <span id="net-status" class="net"></span>
+        <label class="replace" for="file" hidden id="replace-file">Replace site file</label>
         <button id="install" class="install" hidden>Install app</button>
       </div>
     </div>
     <nav class="tabs" role="tablist" aria-label="Dashboard sections">
-      <a href="#summary" role="tab" data-tab="section-summary">Executive summary</a>
-      <a href="#wacc" role="tab" data-tab="section-wacc">1. Cost of capital</a>
-      <a href="#forecast" role="tab" data-tab="section-forecast">2. Forecast &amp; EFN</a>
-      <a href="#working-capital" role="tab" data-tab="section-working-capital">3. Working capital</a>
-      <a href="#compare" role="tab" data-tab="section-compare">Site vs. company</a>
+      <a href="#summary" role="tab" data-tab="section-summary">Overview</a>
+      <a href="#compare" role="tab" data-tab="section-compare">Site vs. Company</a>
+      <a href="#forecast" role="tab" data-tab="section-forecast">Cash &amp; Funding</a>
+      <a href="#wacc" role="tab" data-tab="section-wacc">Cost of Capital</a>
+      <a href="#working-capital" role="tab" data-tab="section-working-capital">Working Capital</a>
     </nav>
   </header>
 
   <main>
+    <input type="file" id="file" class="visually-hidden" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
     <section class="upload card" id="drop-zone">
-      <label class="file-button">
-        <input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
-        Choose workbook (.xlsx)
-      </label>
+      <label class="file-button" for="file">Choose the site workbook (.xlsx)</label>
       <span>or drag it here.</span>
       <p class="privacy">🔒 Your file is processed only in this browser. It is never uploaded, stored, or sent to any server or AI service.</p>
       <p id="file-status" class="status"></p>
     </section>
 
     <section class="dash-section" id="section-summary" role="tabpanel"></section>
-    <section class="dash-section" id="section-wacc" role="tabpanel" hidden></section>
-    <section class="dash-section" id="section-forecast" role="tabpanel" hidden></section>
-    <section class="dash-section" id="section-working-capital" role="tabpanel" hidden></section>
     <section class="dash-section" id="section-compare" role="tabpanel" hidden></section>
+    <section class="dash-section" id="section-forecast" role="tabpanel" hidden></section>
+    <section class="dash-section" id="section-wacc" role="tabpanel" hidden></section>
+    <section class="dash-section" id="section-working-capital" role="tabpanel" hidden></section>
   </main>
 
   <footer class="foot-note">

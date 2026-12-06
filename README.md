@@ -73,21 +73,24 @@ Each owner documents their process (inputs, workbook cells/tabs used, formulas, 
 - [x] Forecast **balance sheet** with an **external funds needed (EFN)** plug (new debt or owner funding)
 - [x] **Cash flow statement** derived from the forecast (indirect method; checked against the change in cash)
 - [x] **Free cash flow**
+- [x] Capex default is a maintenance level (5% of revenue, from Mister Car Wash's 2025 non-growth capex guidance), not depreciation; tax rate follows the Cost of Capital tab; lines with a negative base-year balance are held flat instead of growing with revenue; a note appears when last year's capex was negative (asset sales)
 - [ ] Review the default assumptions (taken from the latest year) and explain the chosen ones in the memo
 
 #### 3. Short-term asset management
 - [x] **DSO**, **DIO**, **DPO**
 - [x] **Cash conversion cycle**
 - [x] Benchmark comparison and gaps (default benchmark: MCW FY2024 from the course file)
-- [x] Credit-policy change analysis (Brigham method; uses the WACC from section 1 as the cost of capital)
-- [ ] Check the negative accounts payable balance in the real workbook (DPO uses its absolute value)
+- [x] Credit-policy change analysis (Brigham method; uses the WACC from the Cost of Capital tab as the cost of capital); results under 0.1% of revenue are labeled "too small to matter"
+- [x] Payables with a debit (negative) balance count as zero days of supplier credit; credit cards add only credit balances; days always use total cost of sales so they match the benchmark
+- [ ] Confirm with the client why accounts payable and credit cards payable have debit balances in the real workbook
 
-#### Executive summary (opening tab) and 4. Recommendations
-- [x] Plain-English verdict on the site, built from the uploaded numbers
-- [x] Six headline measures with a status (store-level margin, EBITDA ÷ interest, ROIC vs WACC, forecast outside funding, membership share of revenue, cash conversion cycle)
-- [x] Monthly car-count and unlimited-member charts (prior vs current year) with data tables
-- [x] Unit economics (revenue, labor and membership revenue per car / member) and a workbook check
-- [x] Quantified recommendations (urgent items first, then by dollar impact), each showing how it was calculated
+#### Overview (opening tab) and 4. Recommendations
+- [x] One-screen executive overview: a headline sentence, four key measures (store-level margin, cash earnings ÷ interest, membership share, next year's outside funding), "What's working" / "What needs attention" lists, top 3 actions and a debt & funding box
+- [x] Tile colors compare the site with the whole company when the company file is loaded, otherwise with last year; every company comparison on the overview uses the site's current year
+- [x] Car-count trend and a site-vs-company chart; everything else (return on capital vs WACC, cash cycle, all recommendations, the memo verdict, member chart, unit economics, workbook check) in a collapsed Details section
+- [x] Recommendations in three groups that are never ranked against each other: urgent (debt, funding), actions ranked by the profit they add a year, and one-time cash
+- [x] "Print one page" prints the overview only
+- [x] Short dollar figures (e.g. $1.25M, ($400K)) on executive views; results first on every tab, with inputs under "Edit assumptions"; the upload box collapses to a "Replace site file" button once a file is loaded
 - [ ] Team reviews the recommendations and picks the ones for the memo
 
 #### Site vs. company (optional second upload)
@@ -95,10 +98,12 @@ Each owner documents their process (inputs, workbook cells/tabs used, formulas, 
 - [x] Reads any layout with an "Account" / "Financial Row" header row and one column per year (calendar years, month columns, a "Total" column); rows found by label
 - [x] Maps both files into common categories (site labor, chemicals & supplies, site operating costs, overhead, 4-wall income, operating EBITDA) because the account numbers and layouts differ
 - [x] Scorecard: site vs. company on cost ratios, margins, membership share, growth, leverage and DSO, with the **dollar value of each gap** at the company's rate
-- [x] Matches the site's fiscal year (Oct–Sep) to the company's calendar year with the most overlap and says how many months overlap; both can be changed
+- [x] Defaults to the site's latest fiscal year, paired with the company year that overlaps it most, and says how many months overlap; both can be changed
+- [x] Company debt ÷ assets leaves out right-of-use lease assets (the site file doesn't carry leased sites); "biggest gap" is a cost line, never the 4-wall total; overhead is shown for context, not graded; warns when the company's monthly and annual revenue totals differ
 - [x] Revenue per location (number of locations is an input, default 30) and the site's share of company revenue
-- [x] Executive summary picks up the comparison: a verdict sentence, a compact site-vs-company table, and recommendations sized to the company average (labor, chemicals & supplies, site operating costs, membership share), replacing the generic labor and membership rules so nothing is counted twice
+- [x] Overview picks up the comparison: a verdict sentence, a compact site-vs-company table, and recommendations sized to the company average (labor, chemicals & supplies, site operating costs, membership share), replacing the generic labor and membership rules so nothing is counted twice
 - [ ] Check the overhead mapping (which company accounts count as G&A) against the real file
+- [ ] The real company file's "Total Liabilities" line leaves out long-term loans, so its balance sheet doesn't balance; ask the client for a corrected export or note it in the memo
 
 ---
 
@@ -153,7 +158,7 @@ app/
     format.js               Shared number formatting and assumption storage
     xlsx-reader.js          Dependency-free .xlsx reader (runs in the browser)
     statements.js           Finds statement lines by label; coreFigures() = summary IS/BS; monthly car counts
-    summary.js / summary-ui.js                Executive summary: verdict, headline measures, charts, recommendations
+    summary.js / summary-ui.js                Overview: headline, key measures, flags, actions, charts, details
     wacc.js / wacc-ui.js                      #1 Cost of capital
     forecast.js / forecast-ui.js              #2 Three-statement forecast, EFN, cash flow, FCF
     working-capital.js / working-capital-ui.js  #3 DSO, DIO, DPO, CCC, benchmark gaps, credit policy

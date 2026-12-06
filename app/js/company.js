@@ -136,14 +136,17 @@ function incomeFigures(s, col) {
 function balanceFigures(s, col) {
   const get = (re) => at(find(s.rows, re), col);
   // Debt = every loan line between the start of liabilities and equity (vehicle, shareholder and bank loans).
-  let inLiab = false, debt = 0;
+  let inLiab = false, debt = 0, rou = 0;
   for (const r of s.rows) {
+    // Right-of-use (leased property) assets, net of their accumulated amortization. The site file doesn't carry
+    // leased sites this way, so they are left out of total assets when comparing leverage.
+    if (!inLiab && r.hasNumber && /\brou\b|right[- ]of[- ]use/i.test(r.label) && !/^total/i.test(r.label)) rou += at(r, col) ?? 0;
     if (/^liabilities/i.test(r.label)) inLiab = true;
     if (/^equity$/i.test(r.label)) inLiab = false;
     if (inLiab && r.hasNumber && /loan/i.test(r.label) && !/^total|interest|fee/i.test(r.label)) debt += Math.abs(at(r, col) ?? 0);
   }
   return {
-    ta: get(/^total assets$/i), tl: get(/^total liabilities$/i), te: get(/^total equity$/i),
+    ta: get(/^total assets$/i), tl: get(/^total liabilities$/i), te: get(/^total equity$/i), rou,
     ar: get(/^total - \d+ - accounts receivable$|^total accounts receivable$/i),
     deferred: get(/^total - \d+ - deferred revenue$|^total deferred revenue$/i),
     cash: get(/^total bank$|^total cash/i),
@@ -243,10 +246,11 @@ export function overlapMonths(siteYear, fyEnd, coYear) {
 
 const monthName = (m) => ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(m + 11) % 12];
 
-// Picks the site year and company year that overlap the most (later years win ties).
+// Default: the site's latest fiscal year (the site as it is now), paired with the company year that overlaps it
+// most (later years win ties). The period note says how many months overlap.
 export function defaultPairing(site, co, fyEnd) {
   let best = null;
-  for (const k of ["py", "cy"]) {
+  for (const k of ["cy"]) {
     for (const y of co.years) {
       const o = overlapMonths(site.years[k], fyEnd, y);
       if (!best || o > best.overlap || (o === best.overlap && y >= best.coYear && k === "cy")) best = { siteKey: k, coYear: y, overlap: o };
@@ -272,6 +276,11 @@ export function compareSiteCompany(data, co, opts = {}) {
     (overlap === 12 ? "same 12 months." : `${overlap} of 12 months overlap.`);
 
   const coMember = co.monthly && co.monthly.year === coYear ? co.monthly : null;
+  const extraWarnings = [];
+  if (coMember && isNum(coMember.revenue) && isNum(c.revenue) && Math.abs(coMember.revenue - c.revenue) > 0.01 * Math.abs(c.revenue)) {
+    extraWarnings.push(`Company: the monthly sheet's total revenue ($${Math.round(coMember.revenue).toLocaleString()}) doesn't match the annual sheet's ($${Math.round(c.revenue).toLocaleString()}) for ${coYear}, so the membership share may be off.`);
+  }
+  const taExLeases = isNum(cb.ta) ? cb.ta - (cb.rou || 0) : null;
   const rev = s.revenue;
   const m = (key, label, sv, cv, better, fmt, opts2 = {}) => {
     const gap = isNum(sv) && isNum(cv) ? sv - cv : null;
@@ -291,10 +300,10 @@ export function compareSiteCompany(data, co, opts = {}) {
       { dollars: true, group: "Cost structure", why: "Site: cost of sales less labor. Company: chemicals and customer-experience supplies in cost of goods sold." }),
     m("opexPct", "Site operating costs ÷ revenue", div(s.opex, rev), div(c.opex, c.revenue), "lower", "pct",
       { dollars: true, group: "Cost structure", why: "Site: total operating expenses. Company: operating expenses less corporate overhead and depreciation." }),
-    m("gaPct", "Overhead (G&A) ÷ revenue", div(s.ga, rev), div(c.ga, c.revenue), "lower", "pct",
-      { group: "Cost structure", why: "Site: allocated general and administrative (set by head office, not the site manager). Company: officer pay, headquarters labor, corporate rent, professional fees, advertising, travel and G&A software." }),
+    m("gaPct", "Overhead (G&A) ÷ revenue", div(s.ga, rev), div(c.ga, c.revenue), null, "pct",
+      { group: "Cost structure", why: "Shown for context, not graded: head office sets the site's allocation. Site: allocated general and administrative. Company: officer pay, headquarters labor, corporate rent, professional fees, advertising, travel and G&A software." }),
     m("fourWallMargin", "4-wall margin", div(s.fourWall, rev), div(c.fourWall, c.revenue), "higher", "pct",
-      { dollars: true, group: "Profitability", why: "Revenue less cost of sales and site operating costs, before overhead, depreciation and interest. The fairest site-to-company comparison." }),
+      { dollars: true, group: "Profitability", why: "Revenue less cost of sales and site operating costs, before overhead, depreciation and interest. The fairest site-to-company comparison. Its dollar figure is the labor, chemicals and operating-cost gaps added together, so don't add it to them." }),
     m("opEbitdaMargin", "Operating EBITDA margin", div(s.opEbitda, rev), div(c.opEbitda, c.revenue), "higher", "pct",
       { group: "Profitability", why: "4-wall income less overhead (G&A), before depreciation, interest and other income/expense." }),
     m("netMargin", "Net margin", div(s.netIncome, rev), div(c.netIncome, c.revenue), "higher", "pct",
@@ -305,8 +314,8 @@ export function compareSiteCompany(data, co, opts = {}) {
       { group: "Revenue", why: sPrev ? `Site FY${site.years.py}→FY${siteYear}; company ${coYear - 1}→${coYear}. Company growth includes new locations opening.` : "Pick the site's current year to compare growth." }),
     m("debtEbitda", "Debt ÷ operating EBITDA", s.opEbitda > 0 ? div(s.debt, s.opEbitda) : null, c.opEbitda > 0 ? div(cb.debt, c.opEbitda) : null, "lower", "x",
       { group: "Balance sheet", why: "Years of operating EBITDA needed to repay debt (not meaningful when EBITDA is zero or negative). Company debt = every loan line (bank, vehicle and shareholder loans)." }),
-    m("debtAssets", "Debt ÷ total assets", div(s.debt, s.ta), div(cb.debt, cb.ta), "lower", "pct",
-      { group: "Balance sheet", why: "Share of assets financed with debt." }),
+    m("debtAssets", "Debt ÷ total assets", div(s.debt, s.ta), div(cb.debt, taExLeases), "lower", "pct",
+      { group: "Balance sheet", why: cb.rou ? `Share of assets financed with debt. Company assets exclude $${Math.round(cb.rou).toLocaleString()} of right-of-use lease assets (leased sites), which the site file doesn't carry.` : "Share of assets financed with debt." }),
     m("dso", "Days sales outstanding", div(s.ar, rev / 365), div(cb.ar, c.revenue / 365), "lower", "days",
       { group: "Balance sheet", why: "Accounts receivable ÷ (revenue ÷ 365)." }),
     m("deferredPct", "Deferred revenue ÷ revenue", div(s.deferred, rev), div(cb.deferred, c.revenue), null, "pct",
@@ -315,7 +324,8 @@ export function compareSiteCompany(data, co, opts = {}) {
 
   const perLocation = div(c.revenue, locations);
   const revShare = div(rev, c.revenue);
-  const gaps = metrics.filter((x) => x.status === "concern" && isNum(x.impact) && x.impact > 0).sort((a, b) => b.impact - a.impact);
+  // Cost gaps only: the 4-wall margin gap is their total, so it isn't a gap of its own.
+  const gaps = metrics.filter((x) => ["laborPct", "chemPct", "opexPct"].includes(x.key) && x.status === "concern" && isNum(x.impact) && x.impact > 0).sort((a, b) => b.impact - a.impact);
   const strengths = metrics.filter((x) => x.status === "good").map((x) => x.label);
 
   const verdict = [];
@@ -337,6 +347,7 @@ export function compareSiteCompany(data, co, opts = {}) {
     site: s, company: c, companyBS: cb, coMember, metrics, gaps, verdict,
     perLocation, revShare, carShare: s.carShare,
     corporateLines: c.corporateLines,
-    warnings: [...site.warnings.map((w) => "Site: " + w), ...co.warnings.map((w) => "Company: " + w)],
+    taExLeases,
+    warnings: [...site.warnings.map((w) => "Site: " + w), ...co.warnings.map((w) => "Company: " + w), ...extraWarnings],
   };
 }

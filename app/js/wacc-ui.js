@@ -153,7 +153,7 @@ export function mountWacc(root) {
         ${kpi("Cost of equity", fmtPct(r.re), `Relevered β ${fmtNum(r.betaL, 3)}`)}
         ${kpi("After-tax cost of debt", fmtPct(r.rdAfterTax), `Pre-tax ${fmtPct(r.rd)}`)}
         ${kpi("Weights", r.wd === null ? "—" : `${fmtPct(r.wd, 1)} / ${fmtPct(r.we, 1)}`, "Debt / Equity")}
-        ${kpi(r.publicResult ? `${esc(r.publicResult.ticker)} WACC` : "Public WACC", fmtPct(r.publicResult && r.publicResult.wacc), "Public company, market values")}
+        ${r.publicResult && Number.isFinite(r.publicResult.wacc) ? kpi(`${esc(r.publicResult.ticker)} WACC`, fmtPct(r.publicResult.wacc), "Public company, market values") : ""}
       </div>
 
       <div class="grid-2">
@@ -204,17 +204,21 @@ export function mountWacc(root) {
   root.innerHTML = `
     <div class="section-head">
       <div>
-        <h2>1. Cost of Capital (WACC)</h2>
-        <p class="hint">CAPM · pure-play beta with Hamada unlevering/relevering · yield to maturity · capital-structure weights</p>
+        <h2>Cost of Capital</h2>
+        <p class="hint">The return the site must earn to satisfy its lenders and owners (WACC)</p>
       </div>
       <div class="section-actions">
         <button class="secondary" data-action="workbook" disabled title="Upload the site workbook first">Fill from workbook</button>
-        <button class="secondary" data-action="example">Fill example values</button>
-        <button class="secondary" data-action="reset">Reset to sourced defaults</button>
       </div>
     </div>
     <div id="wacc-results"></div>
-    <div id="wacc-inputs"></div>
+    <details class="assumptions-panel"><summary>Edit assumptions</summary>
+      <div class="panel-actions">
+        <button class="secondary" data-action="example">Fill example values</button>
+        <button class="secondary" data-action="reset">Reset to sourced defaults</button>
+      </div>
+      <div id="wacc-inputs"></div>
+    </details>
   `;
 
   root.addEventListener("input", (e) => {

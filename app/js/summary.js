@@ -1,7 +1,7 @@
 // Executive summary - Learning objective #4 (recommendations) and the dashboard's front page.
 //
-// Pure functions: no DOM, no network. Pulls together the workbook, the WACC (section 1), the forecast
-// (section 2) and working capital (section 3) into headline measures, a plain-English verdict and
+// Pure functions: no DOM, no network. Pulls together the workbook, the Cost of Capital tab, the forecast
+// and working capital into headline measures, a plain-English verdict and
 // quantified, rules-based recommendations. Every number shows how it was calculated.
 
 import { coreFigures } from "./statements.js";
@@ -86,171 +86,210 @@ export function buildSummary(data, ctx = {}) {
   const fl = fc(ctx.forecast?.forecast?.at(-1));
   const wc = ctx.wc || null;
 
-  // ---------- Headline measures with a status: "good" | "watch" | "concern" | "na" ----------
+  // ---------- Site (current year) vs. company ----------
+  // Always the site's CURRENT year against the company's ratios, whatever year the Site vs. Company tab shows,
+  // so every number on the overview is from the same year.
+  const cmp = ctx.compare || null;
+  const cm = (key) => (cmp ? cmp.metrics.find((x) => x.key === key) : null);
+  const siteCy = {
+    fourWallMargin: m.cy.fourWallMargin, laborPct: m.cy.laborPct, chemPct: div(I.cy.cos - I.cy.labor, m.cy.revenue),
+    opexPct: div(I.cy.opex, m.cy.revenue), gaPct: div(I.cy.ga, m.cy.revenue), memberShare: m.cy.memberShare,
+  };
+  const vsCo = (key) => {
+    const x = cm(key), site = siteCy[key];
+    if (!x || !isNum(x.company) || !isNum(site)) return null;
+    const gap = site - x.company;
+    const status = Math.abs(gap) <= 0.005 ? "watch" : (x.better === "higher" ? gap > 0 : gap < 0) ? "good" : "concern";
+    // Dollars a year at the site's revenue if it ran at the company's rate (positive = upside for the site).
+    const worth = x.better === "lower" ? gap * m.cy.revenue : -gap * m.cy.revenue;
+    return { key, label: x.label, site, company: x.company, gap, status, worth, fmt: "pct" };
+  };
+  const co = Object.fromEntries(["fourWallMargin", "laborPct", "chemPct", "opexPct", "gaPct", "memberShare"].map((k) => [k, vsCo(k)]));
+
+  // ---------- Headline measures: "good" | "watch" | "concern" | "na" ----------
   const trend = (cur, prev, tol = 0.01) => (cur === null || prev === null ? "na" : cur > prev + tol ? "good" : cur < prev - tol ? "concern" : "watch");
   const kpis = [
     {
       key: "fourWall", label: "Store-level margin", value: m.cy.fourWallMargin, fmt: "pct",
-      sub: `4-wall income ${usd(m.cy.fourWall)} · ${L.py}: ${pct(m.py.fourWallMargin)}`,
-      status: trend(m.cy.fourWallMargin, m.py.fourWallMargin),
-      why: "Revenue less cost of sales and site operating expenses, before allocated G&A, interest and depreciation. Shows how the store itself performs.",
+      sub: co.fourWallMargin ? `Company ${pct(co.fourWallMargin.company)} · ${L.py} ${pct(m.py.fourWallMargin)}` : `${L.py}: ${pct(m.py.fourWallMargin)}`,
+      status: co.fourWallMargin ? co.fourWallMargin.status : trend(m.cy.fourWallMargin, m.py.fourWallMargin),
+      why: "Revenue less cost of sales and site operating costs, before allocated overhead, interest and depreciation." +
+        (co.fourWallMargin ? " Color compares the site with the whole company." : " Color compares it with last year; load the company file to compare with the company."),
     },
     {
-      key: "coverage", label: "EBITDA ÷ interest", value: m.cy.coverage, fmt: "x",
-      sub: `EBITDA ${usd(m.cy.ebitda)} vs interest ${usd(m.cy.interest)}`,
+      key: "coverage", label: "Cash earnings ÷ interest", value: m.cy.coverage, fmt: "x",
+      sub: `EBITDA ${usdS(m.cy.ebitda)} vs interest ${usdS(m.cy.interest)}`,
       status: m.cy.coverage === null ? "na" : m.cy.coverage >= 2 ? "good" : m.cy.coverage >= 1 ? "watch" : "concern",
-      why: "Can the site's cash earnings pay the interest on the debt allocated to it? Below 1× means they can't. Mister Car Wash covered its interest 3.4× with EBIT in FY2025 (MCW Financials and Ratios.xlsx).",
+      why: "EBITDA ÷ interest on the debt the company assigns to the site. Below 1× the site can't pay its interest from its own earnings; lenders usually want 2× or more.",
     },
+    {
+      key: "members", label: "Membership share of revenue", value: m.cy.memberShare, fmt: "pct",
+      sub: co.memberShare ? `Company ${pct(co.memberShare.company)} · ${num(m.cy.passes)} avg members` : `${L.py}: ${pct(m.py.memberShare)}`,
+      status: !mem.lines.length ? "na" : co.memberShare ? co.memberShare.status : trend(m.cy.memberShare, m.py.memberShare),
+      why: "Unlimited-wash plans are recurring, prepaid revenue: the main value driver for express car washes.",
+    },
+    {
+      key: "efn", label: f1 ? `${f1.label} outside funding needed` : "Outside funding needed", value: f1 ? f1.efnNew : null, fmt: "usd",
+      sub: fl ? `${usdS(fl.efnCum)} in total by ${fl.label}` : "See the Cash & Funding tab",
+      status: f1 === null ? "na" : f1.efnNew <= 0 ? "good" : "concern",
+      why: "From the forecast: money the site must borrow or receive from the home office to keep operating, including scheduled loan repayments.",
+    },
+  ];
+  // Secondary measures, shown in the details.
+  const more = [
     {
       key: "roic", label: "Return on capital vs WACC", value: roic, fmt: "pct",
-      sub: wacc !== null ? `WACC ${pct(wacc)} · economic profit ${usd(economicProfit)}` : "Complete the WACC tab to compare",
+      sub: wacc !== null ? `WACC ${pct(wacc)} · economic profit ${usdS(economicProfit)}` : "Complete the Cost of Capital tab to compare",
       status: roic === null ? "na" : wacc === null ? "watch" : roic >= wacc ? "good" : "concern",
       why: "After-tax operating profit ÷ average invested capital. A site creates value only when this beats its cost of capital.",
     },
     {
-      key: "efn", label: f1 ? `${f1.label} outside funding (forecast)` : "Outside funding needed", value: f1 ? f1.efnNew : null, fmt: "usd",
-      sub: fl ? `${usd(fl.efnCum)} cumulative by ${fl.label}` : "See the Forecast tab",
-      status: f1 === null ? "na" : f1.efnNew <= 0 ? "good" : "concern",
-      why: "External funds needed (EFN) from the forecast: money the site must borrow or receive from the home office to keep operating at the forecast plan.",
-    },
-    {
-      key: "members", label: "Membership share of revenue", value: m.cy.memberShare, fmt: "pct",
-      sub: m.cy.passes ? `${Math.round(m.cy.passes).toLocaleString()} avg members · ${L.py}: ${pct(m.py.memberShare)}` : `${L.py}: ${pct(m.py.memberShare)}`,
-      status: mem.lines.length ? trend(m.cy.memberShare, m.py.memberShare) : "na",
-      why: "Unlimited-wash plans are recurring, prepaid revenue: the main value driver for express car washes.",
-    },
-    {
       key: "ccc", label: "Cash conversion cycle", value: wc ? wc.cy.ccc : null, fmt: "days",
-      sub: wc && wc.bench.ccc !== null ? `Benchmark ${wc.benchName}: ${wc.bench.ccc.toFixed(1)} days` : "See the Working capital tab",
-      status: !wc || wc.cy.ccc === null || wc.bench.ccc === null ? "na" : wc.cy.ccc <= wc.bench.ccc ? "good" : "watch",
+      sub: wc && wc.bench.ccc !== null ? `Benchmark ${wc.benchName}: ${wc.bench.ccc.toFixed(1)} days` : "See the Working Capital tab",
+      status: !wc || wc.cy.ccc === null || wc.bench.ccc === null ? "na" : wc.cy.ccc <= wc.bench.ccc ? "good" : wc.cy.ccc <= wc.bench.ccc + 30 ? "watch" : "concern",
       why: "Days between paying for supplies and collecting from customers. Lower is better; car washes are often negative because customers pay up front.",
     },
   ];
 
-  // ---------- Verdict ----------
+  // ---------- Headline and flags ----------
+  const opsUp = isNum(m.cy.fourWallMargin) && isNum(m.py.fourWallMargin) && m.cy.fourWallMargin > m.py.fourWallMargin + 0.01;
+  const debtBound = m.cy.coverage !== null && m.cy.coverage < 1;
+  const headline = m.cy.netIncome < 0
+    ? (debtBound
+      ? (opsUp ? `The store's operations improved in ${L.cy}, but interest on its assigned debt keeps it losing money.` : `The site loses money: its earnings don't cover the interest on its assigned debt.`)
+      : (opsUp ? `Operations improved in ${L.cy}, but the site still loses money.` : `The site loses money, and its store-level results didn't improve in ${L.cy}.`))
+    : (opsUp ? `The site is profitable and its store-level results improved in ${L.cy}.` : `The site is profitable, but its store-level results didn't improve in ${L.cy}.`);
+
+  const chg = (a, b) => (isNum(a) && isNum(b) && b !== 0 ? a / b - 1 : null);
+  const working = [], notWorking = [];
+  if (opsUp) working.push(`Store-level margin up from ${pct(m.py.fourWallMargin)} to ${pct(m.cy.fourWallMargin)} (${usdS(m.py.fourWall)} → ${usdS(m.cy.fourWall)}).`);
+  if (m.py.ebitda < 0 && m.cy.ebitda > 0) working.push(`Cash earnings (EBITDA) turned positive: ${usdS(m.py.ebitda)} → ${usdS(m.cy.ebitda)}.`);
+  const lpc = chg(m.cy.laborPerCar, m.py.laborPerCar), carsChg = chg(m.cy.cars, m.py.cars);
+  if (lpc !== null && lpc < -0.03) working.push(`Labor per car down ${pctAbs(lpc)} (${usd2(m.py.laborPerCar)} → ${usd2(m.cy.laborPerCar)})${carsChg !== null && carsChg > 0 ? ` while cars rose ${pctAbs(carsChg)}` : ""}.`);
+  const passChg = chg(m.cy.passes, m.py.passes);
+  if (passChg !== null && passChg > 0.05) working.push(`Average unlimited members up ${pctAbs(passChg)} (${num(m.py.passes)} → ${num(m.cy.passes)}).`);
+  if (co.memberShare && co.memberShare.status !== "concern") working.push(`Membership is ${pct(m.cy.memberShare)} of revenue, ${co.memberShare.status === "good" ? "ahead of" : "level with"} the company (${pct(co.memberShare.company)}).`);
+  else if (!co.memberShare && trend(m.cy.memberShare, m.py.memberShare) === "good") working.push(`Membership share of revenue up from ${pct(m.py.memberShare)} to ${pct(m.cy.memberShare)}.`);
+  if (carsChg !== null && carsChg > 0.02) working.push(`Cars washed up ${pctAbs(carsChg)} to ${num(m.cy.cars)}.`);
+  if (co.chemPct && co.chemPct.status === "good") working.push(`Chemicals & supplies ${pct(co.chemPct.site)} of revenue vs ${pct(co.chemPct.company)} company-wide.`);
+  if (co.gaPct && co.gaPct.site < co.gaPct.company - 0.005) working.push(`Allocated overhead ${pct(co.gaPct.site)} of revenue vs ${pct(co.gaPct.company)} company-wide: the site isn't overcharged.`);
+
+  if (debtBound) {
+    const intChg = chg(m.cy.interest, m.py.interest);
+    notWorking.push(`Cash earnings cover only ${m.cy.coverage.toFixed(2)}× the ${usdS(m.cy.interest)} of interest on ${usdS(m.cy.debt)} of debt the company assigns to the site${intChg !== null && intChg > 0.25 ? ` (interest up ${pctAbs(intChg)})` : ""}.`);
+  }
+  if (m.cy.netIncome < 0) notWorking.push(`Net loss of ${usdS(-m.cy.netIncome)}${m.cy.cars ? ` (${usd2(-m.cy.netIncome / m.cy.cars)} a car)` : ""}${m.py.netIncome < 0 && m.cy.netIncome < m.py.netIncome ? `, up from ${usdS(-m.py.netIncome)} in ${L.py}` : ""}.`);
+  if (roic !== null && wacc !== null && roic < wacc) notWorking.push(`Return on capital ${pct(roic)} vs a ${pct(wacc)} cost of capital: it falls ${usdS(-economicProfit)} a year short of what investors require.`);
+  if (co.fourWallMargin && co.fourWallMargin.status === "concern") notWorking.push(`Store-level margin ${pct(co.fourWallMargin.site)} vs ${pct(co.fourWallMargin.company)} company-wide, worth ${usdS(co.fourWallMargin.worth)} a year.`);
+  for (const [k, what] of [["laborPct", "Labor"], ["opexPct", "Site operating costs"], ["chemPct", "Chemicals & supplies"]]) {
+    const v = co[k];
+    if (v && v.status === "concern" && v.worth > 0) notWorking.push(`${what} ${pct(v.site)} of revenue vs ${pct(v.company)} company-wide (${usdS(v.worth)} a year).`);
+  }
+  if (co.memberShare && co.memberShare.status === "concern") notWorking.push(`Membership is ${pct(m.cy.memberShare)} of revenue vs ${pct(co.memberShare.company)} company-wide.`);
+  const rpc = chg(m.cy.revPerCar, m.py.revPerCar), revChg = chg(m.cy.revenue, m.py.revenue);
+  if (rpc !== null && Math.abs(rpc) < 0.02 && revChg !== null && revChg > 0.02) notWorking.push(`Revenue per car barely moved (${usd2(m.py.revPerCar)} → ${usd2(m.cy.revPerCar)}): growth came from more cars, not price.`);
+  if (f1 && f1.efnNew > 0) notWorking.push(`Needs about ${usdS(f1.efnNew)} of outside funding in ${f1.label} on the current forecast.`);
+
+  // ---------- Verdict (full paragraph, for the memo) ----------
   const verdict = [];
   verdict.push(`In ${L.cy} the site brought in ${usd(m.cy.revenue)} of revenue (${pctChange(m.cy.revenue, m.py.revenue)} vs ${L.py}) and earned ${usd(m.cy.fourWall)} at the store level, a ${pct(m.cy.fourWallMargin)} margin.`);
   verdict.push(`After allocated overhead, ${usd(m.cy.interest)} of interest on ${usd(m.cy.debt)} of allocated debt, and depreciation, net income was ${usd(m.cy.netIncome)}.`);
-  if (m.cy.coverage !== null && m.cy.coverage < 1) verdict.push(`Cash earnings (EBITDA ${usd(m.cy.ebitda)}) do not cover the interest, so the site depends on outside funding.`);
+  if (debtBound) verdict.push(`Cash earnings (EBITDA ${usd(m.cy.ebitda)}) do not cover the interest, so the site depends on outside funding.`);
   if (roic !== null && wacc !== null) verdict.push(roic >= wacc
     ? `It earns ${pct(roic)} on its capital, above its ${pct(wacc)} cost of capital, so it creates value.`
     : `It earns ${pct(roic)} on its capital, below its ${pct(wacc)} cost of capital, so on current results it does not cover the return investors require (${usd(economicProfit)} a year).`);
   if (f1 && f1.efnNew > 0) verdict.push(`On the current forecast it will need about ${usd(f1.efnNew)} of outside funding in ${f1.label}.`);
-  const cmp = ctx.compare || null;
-  const cm = (key) => (cmp ? cmp.metrics.find((x) => x.key === key) : null);
-  // When the comparison uses the prior fiscal year, a gap the site has since closed (in the current year shown on
-  // this tab) is reported as closed, not as a problem.
-  const closedSince = {};
-  if (cmp && cmp.siteKey === "py") {
-    const cyVal = { laborPct: m.cy.laborPct, memberShare: m.cy.memberShare };
-    for (const [k, v] of Object.entries(cyVal)) {
-      const x = cm(k);
-      if (x && x.status === "concern" && isNum(v) && (x.better === "higher" ? v >= x.company : v <= x.company)) closedSince[k] = v;
-    }
-  }
-  if (cmp) {
-    const fw = cm("fourWallMargin");
-    const name = (x) => x.label.replace(/ ÷ revenue$/, "").toLowerCase();
-    const behind = cmp.metrics.filter((x) => x.status === "concern" && ["laborPct", "chemPct", "opexPct", "memberShare"].includes(x.key) && !(x.key in closedSince)).map(name);
-    if (fw && fw.gap !== null) {
-      verdict.push(`Against the company as a whole (site FY${cmp.siteYear} vs. calendar ${cmp.coYear}), its 4-wall margin is ${pct(fw.site)} vs. ${pct(fw.company)}` +
-        (behind.length ? `, held back by ${behind.join(", ")}.` : "."));
-    }
-    const closed = Object.entries(closedSince).map(([k, v]) => `${name(cm(k))} (${pct(v)} in ${L.cy} vs. ${pct(cm(k).company)} company-wide)`);
-    if (closed.length) verdict.push(`It has since caught up on ${closed.join(" and ")}.`);
+  if (co.fourWallMargin) {
+    const behind = ["laborPct", "chemPct", "opexPct", "memberShare"].filter((k) => co[k] && co[k].status === "concern").map((k) => co[k].label.replace(/ ÷ revenue$/, "").toLowerCase());
+    verdict.push(`Against the company as a whole (site ${L.cy} vs. calendar ${cmp.coYear}), its 4-wall margin is ${pct(co.fourWallMargin.site)} vs. ${pct(co.fourWallMargin.company)}` +
+      (behind.length ? `, held back by ${behind.join(", ")}.` : "."));
   }
 
-  // ---------- Recommendations (rules-based, each quantified) ----------
+  // ---------- Recommendations ----------
+  // Three kinds, never ranked against each other: "urgent" (the site can't pay its way), "action" (ranked by
+  // the yearly profit it adds) and "cash" (one-time cash, not profit).
   const recs = [];
   if (m.cy.coverage !== null && m.cy.coverage < 2 && m.cy.debt > 0) {
     const perPoint = m.cy.debt * 0.01;
     recs.push({
-      title: "Fix the debt load before anything else",
-      urgent: m.cy.coverage < 1,
+      kind: "urgent", urgent: m.cy.coverage < 1, title: "Fix the debt load before anything else",
       impact: perPoint, impactLabel: "a year per 1-point lower interest rate",
-      detail: `EBITDA of ${usd(m.cy.ebitda)} covers only ${m.cy.coverage.toFixed(2)}× the ${usd(m.cy.interest)} of interest. Refinance or reprice the ${usd(m.cy.debt)} allocated to this site, pay it down from a sale-leaseback, or ask whether the allocation (share of fixed assets) fairly reflects this site.`,
+      detail: `EBITDA of ${usdS(m.cy.ebitda)} covers only ${m.cy.coverage.toFixed(2)}× the ${usdS(m.cy.interest)} of interest. Ask head office how the ${usdS(m.cy.debt)} assigned to this site was set and at what rate; refinance, reprice or pay it down.`,
       how: `${usd(m.cy.debt)} debt × 1% = ${usd(perPoint)}.`,
-    });
-  }
-  if (m.cy.passes && m.cy.revPerMemberMonth) {
-    const add = Math.round(m.cy.passes * 0.1);
-    const gain = add * m.cy.revPerMemberMonth * 12;
-    recs.push({
-      title: "Grow unlimited memberships 10%",
-      impact: gain, impactLabel: "more revenue a year",
-      detail: `${add.toLocaleString()} more members at the current ${usd2(m.cy.revPerMemberMonth)} per member per month. Members are prepaid, recurring revenue and use spare tunnel capacity.`,
-      how: `${add.toLocaleString()} members × ${usd2(m.cy.revPerMemberMonth)} × 12 months.`,
-    });
-  }
-  if (m.cy.cars) {
-    const gain = m.cy.cars * 1;
-    recs.push({
-      title: "Raise revenue per car by $1",
-      impact: gain, impactLabel: "more revenue a year",
-      detail: `Revenue per car is ${usd2(m.cy.revPerCar)} (${L.py}: ${usd2(m.py.revPerCar)}). Upsell wash packages or adjust single-wash pricing; most of this falls to profit because the cost per wash barely changes.`,
-      how: `${Math.round(m.cy.cars).toLocaleString()} cars × $1.00.`,
-    });
-  }
-  // Gaps to the company average (Site vs. company tab), each valued at the site's revenue.
-  const companyRec = {
-    laborPct: { title: "Bring labor to the company average", what: "Labor" , tip: "Compare staffing schedules and hours per car with the company's best sites; schedule to the monthly car-count pattern." },
-    chemPct: { title: "Bring chemicals & supplies to the company average", what: "Chemicals and supplies", tip: "Check chemical dilution settings and supply ordering against company standards." },
-    opexPct: { title: "Bring site operating costs to the company average", what: "Site operating costs", tip: "Review utilities, repairs and other site costs line by line against the company's (Site vs. company tab)." },
-  };
-  for (const key of Object.keys(companyRec)) {
-    const x = cm(key);
-    if (!x || x.status !== "concern" || !(x.impact > 0) || key in closedSince) continue;
-    recs.push({
-      title: companyRec[key].title, company: true,
-      impact: x.impact, impactLabel: "lower cost a year",
-      detail: `${companyRec[key].what} ${x.key === "opexPct" ? "are" : "is"} ${pct(x.site)} of revenue at this site vs. ${pct(x.company)} company-wide. ${companyRec[key].tip}`,
-      how: `(${pct(x.site)} − ${pct(x.company)}) × FY${cmp.siteYear} site revenue ${usd(cmp.site.revenue)}.`,
-    });
-  }
-  const ms = cm("memberShare");
-  if (ms && ms.status === "concern" && m.cy.passes && m.cy.revPerMemberMonth && ms.company > 0) {
-    // Members needed for membership revenue to reach the company's share of revenue (revenue held constant).
-    const target = ms.company * m.cy.revenue, now = m.cy.memberRevenue;
-    const addMembers = Math.max(0, Math.round((target - now) / (m.cy.revPerMemberMonth * 12)));
-    if (addMembers > 0) recs.push({
-      title: "Close the membership gap to the company", company: true,
-      impact: addMembers * m.cy.revPerMemberMonth * 12, impactLabel: "more recurring revenue a year",
-      detail: `Unlimited plans are ${pct(ms.site)} of revenue here vs. ${pct(ms.company)} company-wide. Reaching the company's share takes about ${addMembers.toLocaleString()} more members at ${usd2(m.cy.revPerMemberMonth)} a month. Some of this replaces single-wash sales, so the net gain is smaller.`,
-      how: `(${pct(ms.company)} × ${usd(m.cy.revenue)} − ${usd(now)}) ÷ (${usd2(m.cy.revPerMemberMonth)} × 12) = ${addMembers.toLocaleString()} members.`,
-    });
-  }
-  // The generic labor rule is skipped when the company comparison already sizes the labor gap.
-  if (m.cy.laborPct !== null && m.cy.laborPct > 0.25 && !recs.some((r) => r.title === companyRec.laborPct.title)) {
-    const gain = m.cy.revenue * 0.02;
-    recs.push({
-      title: "Bring labor down 2 points of revenue",
-      impact: gain, impactLabel: "lower cost a year",
-      detail: `Labor is ${pct(m.cy.laborPct)} of revenue (${usd2(m.cy.laborPerCar)} per car; ${L.py}: ${usd2(m.py.laborPerCar)}). Schedule staff to the monthly car-count pattern below.`,
-      how: `${usd(m.cy.revenue)} revenue × 2%.`,
-    });
-  }
-  if (wc && wc.releasable > 0) {
-    recs.push({
-      title: "Release cash tied up in working capital",
-      impact: wc.releasable, impactLabel: "one-time cash" + (wc.k !== null ? `, worth ${usd(wc.releasable * wc.k)}/yr` : ""),
-      detail: `Matching ${wc.benchName} on receivable, inventory and payable days frees cash. The biggest gap is ${biggestGap(wc)}.`,
-      how: "Days above the benchmark × daily revenue or cost (see the Working capital tab).",
     });
   }
   if (f1 && f1.efnNew > 0) {
     recs.push({
-      title: `Arrange ${f1.label} funding now`,
-      urgent: true,
+      kind: "urgent", urgent: true, title: `Arrange ${f1.label} funding now`,
       impact: f1.efnNew, impactLabel: "outside funds needed",
-      detail: `The forecast needs ${usd(f1.efnNew)} of new money in ${f1.label} (${usd(fl.efnCum)} by ${fl.label}). Agree a line of credit or home-office funding plan before cash runs short.`,
+      detail: `The forecast needs ${usdS(f1.efnNew)} of new money in ${f1.label} (${usdS(fl.efnCum)} by ${fl.label}). Agree a line of credit or home-office funding plan before cash runs short.`,
       how: "Forecast total assets − (liabilities + equity before the plug).",
     });
   }
-  // The company membership gap replaces the generic "grow 10%" rule (same lever, sized to a real target).
-  const generic = recs.findIndex((r) => r.title === "Grow unlimited memberships 10%");
-  if (generic >= 0 && recs.some((r) => r.title === "Close the membership gap to the company")) recs.splice(generic, 1);
-  // Urgent items (the site can't pay its way) come first; then opportunities by dollar impact.
-  recs.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || b.impact - a.impact);
+  const companyRec = {
+    laborPct: { title: "Bring labor to the company average", what: "Labor", tip: "Compare staffing schedules and hours per car with the company's best sites; schedule to the monthly car-count pattern." },
+    chemPct: { title: "Bring chemicals & supplies to the company average", what: "Chemicals and supplies", tip: "Check chemical dilution settings and supply ordering against company standards." },
+    opexPct: { title: "Bring site operating costs to the company average", what: "Site operating costs", tip: "Review utilities, repairs and other site costs line by line against the company's (Site vs. Company tab)." },
+  };
+  for (const key of Object.keys(companyRec)) {
+    const v = co[key];
+    if (!v || v.status !== "concern" || !(v.worth > 0)) continue;
+    recs.push({
+      kind: "action", company: true, title: companyRec[key].title,
+      impact: v.worth, impactLabel: "more profit a year",
+      detail: `${companyRec[key].what} ${key === "opexPct" ? "are" : "is"} ${pct(v.site)} of revenue at this site vs. ${pct(v.company)} company-wide. ${companyRec[key].tip}`,
+      how: `(${pct(v.site)} − ${pct(v.company)}) × ${L.cy} revenue ${usd(m.cy.revenue)}; company ${cmp.coYear}.`,
+    });
+  }
+  if (m.cy.laborPct !== null && m.cy.laborPct > 0.25 && !co.laborPct) {
+    const gain = m.cy.revenue * 0.02;
+    recs.push({
+      kind: "action", title: "Bring labor down 2 points of revenue",
+      impact: gain, impactLabel: "more profit a year",
+      detail: `Labor is ${pct(m.cy.laborPct)} of revenue (${usd2(m.cy.laborPerCar)} per car; ${L.py}: ${usd2(m.py.laborPerCar)}). Schedule staff to the monthly car-count pattern.`,
+      how: `${usd(m.cy.revenue)} revenue × 2%.`,
+    });
+  }
+  if (m.cy.cars) {
+    recs.push({
+      kind: "action", title: "Raise revenue per car by $1",
+      impact: m.cy.cars, impactLabel: "more profit a year",
+      detail: `Revenue per car is ${usd2(m.cy.revPerCar)} (${L.py}: ${usd2(m.py.revPerCar)}). Upsell wash packages or adjust single-wash pricing; the cost per wash doesn't change, so it falls to profit if volume holds.`,
+      how: `${num(m.cy.cars)} cars × $1.00, assuming volume holds.`,
+    });
+  }
+  const chemShare = isNum(siteCy.chemPct) ? siteCy.chemPct : 0;
+  if (co.memberShare && co.memberShare.status === "concern" && m.cy.passes && m.cy.revPerMemberMonth && co.memberShare.company > 0) {
+    const target = co.memberShare.company * m.cy.revenue, now = m.cy.memberRevenue;
+    const addMembers = Math.max(0, Math.round((target - now) / (m.cy.revPerMemberMonth * 12)));
+    const rev = addMembers * m.cy.revPerMemberMonth * 12;
+    if (addMembers > 0) recs.push({
+      kind: "action", company: true, title: "Close the membership gap to the company",
+      impact: rev * (1 - chemShare), impactLabel: "more profit a year, before lost single washes",
+      detail: `Unlimited plans are ${pct(co.memberShare.site)} of revenue here vs. ${pct(co.memberShare.company)} company-wide. Reaching the company's share takes about ${addMembers.toLocaleString()} more members at ${usd2(m.cy.revPerMemberMonth)} a month. Some of this replaces single-wash sales, so the net gain is smaller.`,
+      how: `${addMembers.toLocaleString()} members × ${usd2(m.cy.revPerMemberMonth)} × 12 = ${usd(rev)} of revenue, less chemicals (${pct(chemShare)}).`,
+    });
+  } else if (m.cy.passes && m.cy.revPerMemberMonth) {
+    const add = Math.round(m.cy.passes * 0.1);
+    const rev = add * m.cy.revPerMemberMonth * 12;
+    recs.push({
+      kind: "action", title: "Grow unlimited memberships 10%",
+      impact: rev * (1 - chemShare), impactLabel: "more profit a year, before lost single washes",
+      detail: `${add.toLocaleString()} more members at the current ${usd2(m.cy.revPerMemberMonth)} per member per month. Members are prepaid, recurring revenue and use spare tunnel capacity.`,
+      how: `${add.toLocaleString()} members × ${usd2(m.cy.revPerMemberMonth)} × 12 = ${usd(rev)} of revenue, less chemicals (${pct(chemShare)}).`,
+    });
+  }
+  if (wc && wc.releasable > 0) {
+    recs.push({
+      kind: "cash", title: "Release cash tied up in working capital",
+      impact: wc.releasable, impactLabel: "one-time cash" + (wc.k !== null ? `, worth ${usd(wc.releasable * wc.k)}/yr` : ""),
+      detail: `Matching ${wc.benchName} on receivable, inventory and payable days frees cash. The biggest gap is ${biggestGap(wc)}.`,
+      how: "Days above the benchmark × daily revenue or cost (see the Working Capital tab).",
+    });
+  }
+  const order = { urgent: 0, action: 1, cash: 2 };
+  recs.sort((a, b) => order[a.kind] - order[b.kind] || (a.kind === "action" ? b.impact - a.impact : 0));
+  const actions = recs.filter((r) => r.kind === "action");
 
   // ---------- Data check ----------
   const checks = [
@@ -264,7 +303,7 @@ export function buildSummary(data, ctx = {}) {
   }
 
   return {
-    labels: L, m, kpis, verdict, recs, checks, warnings: core.warnings,
+    labels: L, m, kpis, more, headline, flags: { working: working.slice(0, 5), notWorking: notWorking.slice(0, 5) }, verdict, recs, actions, vsCompany: co, checks, warnings: core.warnings,
     roic, wacc, economicProfit, investedCapital, nopat, membershipLines: mem.lines, compare: cmp,
     monthly: monthlySeries(data),
   };
@@ -277,6 +316,15 @@ function biggestGap(wc) {
 }
 
 function usd(x) { return !isNum(x) ? "—" : (x < 0 ? "-$" : "$") + Math.abs(Math.round(x)).toLocaleString(); }
+function usdS(x) {
+  // Short dollars for the overview: $1.25M, $480K, ($400K) for negatives.
+  if (!isNum(x)) return "—";
+  const a = Math.abs(x);
+  const t = a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 1 : 2) + "M" : a >= 1e4 ? Math.round(a / 1e3) + "K" : a >= 1e3 ? (a / 1e3).toFixed(1) + "K" : String(Math.round(a));
+  return x < 0 ? "($" + t + ")" : "$" + t;
+}
+function num(x) { return isNum(x) ? Math.round(x).toLocaleString() : "—"; }
+function pctAbs(x) { return isNum(x) ? Math.round(Math.abs(x) * 100) + "%" : "—"; }
 function usd2(x) { return !isNum(x) ? "—" : (x < 0 ? "-$" : "$") + Math.abs(x).toFixed(2); }
 function pct(x) { return !isNum(x) ? "—" : (x * 100).toFixed(1) + "%"; }
 function pctChange(a, b) { return !isNum(a) || !b ? "—" : ((a / b - 1) >= 0 ? "+" : "") + ((a / b - 1) * 100).toFixed(1) + "%"; }

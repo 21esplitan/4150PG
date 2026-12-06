@@ -8,7 +8,9 @@
 //   Depreciation   = rate x beginning gross PP&E;  Interest = rate x beginning debt (incl. prior EFN debt),
 //                    so there is no circular reference
 //   Spontaneous assets & liabilities (cash, receivables, inventory, prepaids, payables, accruals,
-//                    deferred revenue) = % of revenue
+//                    deferred revenue) = % of revenue. A line with a negative (wrong-way) balance in the base
+//                    year is held at that balance unless the user enters a rate, so it doesn't grow with sales.
+//   Capital expenditures = % of revenue (default 5%, a maintenance level; see CAPEX_SOURCE)
 //   Net PP&E       = beginning + capex - depreciation;  notes payable fall by scheduled principal
 //   Retained earnings += net income - distributions
 //   EFN (plug)     = total assets - (liabilities + equity before the plug).
@@ -22,11 +24,21 @@ import { num, pct } from "./format.js";
 
 const div = (a, b) => (b ? a / b : 0);
 
+// Default maintenance capex. Mister Car Wash's 2025 guidance puts non-growth capex (store maintenance,
+// productivity and integration) at $50-55M on about $1.05B of revenue, about 5%; an upper bound for maintenance.
+export const CAPEX_DEFAULT = "5";
+export const CAPEX_SOURCE = "Mister Car Wash 2025 guidance: non-growth capital spending (maintenance, productivity, integration) of $50-55M on about $1.05B of revenue, about 5%. An upper bound for maintenance; set your own if management has a capital plan.";
+
+// Spontaneous balance-sheet lines forecast as % of revenue: assumption key -> balance-sheet field.
+const SPONTANEOUS = { cashPct: "cash", arPct: "ar", invPct: "inventory", prepaidPct: "prepaid", apPct: "ap", ccPct: "cc", accruedPct: "accrued", deferredPct: "deferred" };
+
 // Starting assumptions, derived from the current (most recent) year in the workbook.
 // Returned as display strings in percent, the same form the user types.
-export function forecastDefaults(core) {
+// opts.taxRate (decimal): the tax rate chosen on the Cost of Capital tab, so both tabs use the same rate.
+export function forecastDefaults(core, opts = {}) {
   const c = core.is.cy, p = core.is.py, b = core.bs.cy, bp = core.bs.py;
-  // Full precision, so an untouched forecast reproduces the base year exactly; the UI rounds for display.
+  // Full precision, so an untouched forecast reproduces the base year's cost ratios exactly (depreciation,
+  // other income and capex follow their own assumptions); the UI rounds for display.
   const p2 = (x) => (Number.isFinite(x) ? String(x * 100) : "");
   const carGrowth = p.cars > 0 && c.cars > 0 ? c.cars / p.cars - 1 : 0;
   const revGrowth = p.revenue ? c.revenue / p.revenue - 1 : 0;
@@ -42,9 +54,9 @@ export function forecastDefaults(core) {
     gaPct: p2(div(c.ga, c.revenue)),
     otherNet: "0",
     depRate: p2(div(c.dep, bp.grossPPE)),
-    capexPct: p2(div(c.dep, c.revenue)),
+    capexPct: CAPEX_DEFAULT,
     interestRate: p2(div(interest, avgDebt)),
-    taxRate: "0",
+    taxRate: Number.isFinite(opts.taxRate) ? p2(opts.taxRate) : "0",
     payout: "0",
     repayment: String(Math.max(0, Math.round(Math.abs(bp.debt) - Math.abs(b.debt)))),
     cashPct: p2(div(b.cash, c.revenue)),
@@ -56,6 +68,8 @@ export function forecastDefaults(core) {
     accruedPct: p2(div(b.accrued, c.revenue)),
     deferredPct: p2(div(b.deferred, c.revenue)),
     plug: "debt",
+    // Lines with a negative base-year balance: held flat rather than grown with revenue.
+    held: Object.entries(SPONTANEOUS).filter(([, f]) => b[f] < 0).map(([k]) => k),
   };
 }
 
@@ -125,9 +139,11 @@ function fcf(prevBs, curBs, is, t, capex) {
 }
 
 // Runs the forecast. `a` holds strings as typed (percent values); blank falls back to the defaults.
-export function runForecast(core, a) {
-  const d = forecastDefaults(core);
-  const val = (k) => (a && a[k] !== undefined && String(a[k]).trim() !== "" ? a[k] : d[k]);
+// opts.taxRate: the Cost of Capital tab's tax rate (decimal), used when no forecast tax rate is typed.
+export function runForecast(core, a, opts = {}) {
+  const d = forecastDefaults(core, opts);
+  const typed = (k) => a && a[k] !== undefined && String(a[k]).trim() !== "";
+  const val = (k) => (typed(k) ? a[k] : d[k]);
   const P = (k) => pct(val(k)) ?? 0;
   const issues = [];
 
@@ -139,6 +155,10 @@ export function runForecast(core, a) {
   const otherNet = num(val("otherNet")) ?? 0;
   const plug = val("plug") === "equity" ? "equity" : "debt";
   if (t < 0 || t >= 1) issues.push("Tax rate should be between 0% and 100%.");
+  const notes = [];
+  const held = d.held.filter((k) => !typed(k));
+  // A held line keeps its base-year balance; every other line is a percent of revenue.
+  const spont = (k, revenue, prev) => (held.includes(k) ? prev[SPONTANEOUS[k]] : P(k) * revenue);
 
   const fy = core.years;
   const base = { ...core.bs.cy, efnDebt: 0, efnEquity: 0 };
@@ -160,18 +180,18 @@ export function runForecast(core, a) {
     const is = { revenue, cos, grossProfit: revenue - cos, opex, fourWall: revenue - cos - opex, ga, otherNet, dep, ebit, interest, pretax, tax, netIncome, distributions };
 
     const b = {
-      cash: P("cashPct") * revenue,
-      ar: P("arPct") * revenue,
-      inventory: P("invPct") * revenue,
-      prepaid: P("prepaidPct") * revenue,
+      cash: spont("cashPct", revenue, prev),
+      ar: spont("arPct", revenue, prev),
+      inventory: spont("invPct", revenue, prev),
+      prepaid: spont("prepaidPct", revenue, prev),
       otherCA: prev.otherCA,
       grossPPE: prev.grossPPE + capex,
       accDep: prev.accDep - dep,
       otherAssets: prev.otherAssets,
-      ap: P("apPct") * revenue,
-      cc: P("ccPct") * revenue,
-      accrued: P("accruedPct") * revenue,
-      deferred: P("deferredPct") * revenue,
+      ap: spont("apPct", revenue, prev),
+      cc: spont("ccPct", revenue, prev),
+      accrued: spont("accruedPct", revenue, prev),
+      deferred: spont("deferredPct", revenue, prev),
       leases: prev.leases,
       otherLiab: prev.otherLiab,
       debt: Math.sign(prev.debt || 1) * Math.max(0, Math.abs(prev.debt) - repayment),
@@ -216,12 +236,15 @@ export function runForecast(core, a) {
   const cyBs = { ...core.bs.cy, efnDebt: 0, efnEquity: 0 };
   const cyIs = actualIs("cy");
   const cyCf = cashFlow(pyBs, cyBs, cyIs);
+  if (cyCf.capex < -0.005 * core.is.cy.revenue) { // ignore rounding-size amounts
+    notes.push(`${fy.cy ? "FY" + fy.cy : "The current year"}'s capital spending is negative (assets sold or written off exceeded purchases), which raises that year's free cash flow. Don't compare it directly with the forecast years.`);
+  }
   const actual = [
     { label: fy.py ? `FY${fy.py}` : "Prior year", is: actualIs("py"), bs: pyBs, cf: null, fcf: null },
     { label: fy.cy ? `FY${fy.cy}` : "Current year", is: cyIs, bs: cyBs, cf: cyCf, fcf: fcf(pyBs, cyBs, cyIs, t, cyCf.capex) },
   ];
 
-  return { years, growth: g, plug, taxRate: t, actual, forecast: out, issues, defaults: d };
+  return { years, growth: g, plug, taxRate: t, taxFromWacc: !typed("taxRate") && Number.isFinite(opts.taxRate), held, actual, forecast: out, issues, notes, defaults: d };
 }
 
 export { coreFigures };

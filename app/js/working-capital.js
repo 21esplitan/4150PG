@@ -3,8 +3,10 @@
 // Pure functions: no DOM, no network. Rates are DECIMALS.
 //
 //   DSO = receivables / (revenue / 365)
-//   DIO = inventory   / (cost basis / 365)
-//   DPO = payables    / (cost basis / 365)
+//   DIO = inventory   / (cost of sales / 365)
+//   DPO = payables    / (cost of sales / 365); a payable with a debit (negative) balance counts as zero:
+//         the site has prepaid that supplier, so it gets no supplier credit from it.
+//   Cost of sales includes labor, as Mister Car Wash's cost of revenue does, so the benchmark matches.
 //   Cash conversion cycle (CCC) = DIO + DSO - DPO
 //   Benchmark gap: cash tied up = (site days - benchmark days) x daily revenue or cost
 //                  annual value  = cash released x cost of capital
@@ -22,9 +24,8 @@ const div = (a, b) => (b ? a / b : null);
 export function wcDefaults() {
   return {
     balances: "yearend",       // "yearend" | "average"
-    costBasis: "cos",          // "cos" total cost of sales | "cosExLabor"
     includeCC: false,          // count credit cards payable as trade payables
-    k: "",                     // cost of capital %, blank = use WACC from section 1
+    k: "",                     // cost of capital %, blank = use the WACC from the Cost of Capital tab
     kSource: "",
     // Benchmark: Mister Car Wash, FY2024 column of MCW Financials and Ratios.xlsx (FY2025 cost of revenue is
     // missing). Revenue 994.73, cost of revenue 290.71, AR 0.79, inventory 5.73, AP 30.02 ($ millions).
@@ -53,15 +54,17 @@ function siteMetrics(core, opts, k) {
   const is = core.is[k], b = core.bs[k];
   const prev = k === "cy" ? core.bs.py : null;
   const avg = (f) => (opts.balances === "average" && prev ? (f(b) + f(prev)) / 2 : f(b));
-  const cost = opts.costBasis === "cosExLabor" ? is.cos - is.labor : is.cos;
-  const payRaw = (x) => x.ap + (opts.includeCC ? x.cc : 0);
+  const cost = is.cos;
+  // Only credit (positive) balances are supplier credit; a debit balance counts as zero.
+  const payRaw = (x) => Math.max(0, x.ap) + (opts.includeCC ? Math.max(0, x.cc) : 0);
   const payables = avg(payRaw);
+  const debit = b.ap < 0 || (opts.includeCC && b.cc < 0) || (prev && opts.balances === "average" && (prev.ap < 0 || (opts.includeCC && prev.cc < 0)));
   const ar = avg((x) => x.ar), inv = avg((x) => x.inventory);
   const dso = div(ar, is.revenue / DAYS);
   const dio = div(inv, cost / DAYS);
-  const dpo = div(Math.abs(payables), cost / DAYS);
+  const dpo = div(payables, cost / DAYS);
   return {
-    revenue: is.revenue, cost, ar, inv, payables, payablesNegative: payables < 0,
+    revenue: is.revenue, cost, ar, inv, payables, payablesNegative: debit,
     dso, dio, dpo, ccc: dso !== null && dio !== null && dpo !== null ? dio + dso - dpo : null,
     // Customer prepayments (unlimited passes, washbooks, gift cards) finance the site interest-free.
     deferredDays: div(b.deferred, is.revenue / DAYS),
@@ -77,13 +80,13 @@ export function analyzeWorkingCapital(core, a, waccFromSection1 = null) {
   const py = siteMetrics(core, { ...opts, balances: "yearend" }, "py");
   const cy = siteMetrics(core, opts, "cy");
   if (cy.payablesNegative || py.payablesNegative) {
-    warnings.push("Accounts payable has a debit (negative) balance in the workbook, so DPO uses its absolute value. Check this line in the source file before relying on DPO.");
+    warnings.push("Payables have a debit (negative) balance in the workbook: the site has prepaid suppliers, so that balance counts as zero days of supplier credit. Check this line in the source file.");
   }
 
   const kTyped = pct(opts.k);
   const k = kTyped ?? waccFromSection1;
-  const kSource = kTyped !== null ? "entered" : waccFromSection1 !== null ? "WACC from section 1" : null;
-  if (k === null) issues.push("Enter a cost of capital, or complete the WACC in section 1, to value the cash tied up in working capital.");
+  const kSource = kTyped !== null ? "entered" : waccFromSection1 !== null ? "WACC from the Cost of Capital tab" : null;
+  if (k === null) issues.push("Enter a cost of capital, or complete the Cost of Capital tab, to value the cash tied up in working capital.");
 
   const bench = { dso: num(opts.bench.dso), dio: num(opts.bench.dio), dpo: num(opts.bench.dpo) };
   bench.ccc = bench.dso !== null && bench.dio !== null && bench.dpo !== null ? bench.dio + bench.dso - bench.dpo : null;
@@ -122,7 +125,9 @@ export function analyzeWorkingCapital(core, a, waccFromSection1 = null) {
     const contribution = (S1 - S0) * (1 - v);
     const dCarry = k === null ? null : neu.carrying - cur.carrying;
     const net = dCarry === null ? null : contribution - dCarry - (neu.bad - cur.bad) - (neu.discount - cur.discount);
-    credit = { cur, neu, v, contribution, dCarry, dBad: neu.bad - cur.bad, dDiscount: neu.discount - cur.discount, dAR: neu.ar - cur.ar, net };
+    // A change worth less than 0.1% of revenue a year doesn't matter to the decision either way.
+    const material = net === null ? null : Math.abs(net) >= 0.001 * core.is.cy.revenue;
+    credit = { cur, neu, v, contribution, dCarry, dBad: neu.bad - cur.bad, dDiscount: neu.discount - cur.discount, dAR: neu.ar - cur.ar, net, material };
   }
 
   return { py, cy, bench, benchName: opts.bench.name, gaps, releasable, k, kSource, credit, opts, issues, warnings };

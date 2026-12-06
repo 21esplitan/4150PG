@@ -42,3 +42,11 @@ export function store(key, fallback) {
     },
   };
 }
+
+// Short dollars for executive views: $1.25M, $480K, ($400K) for negatives.
+export const fmtShort = (x) => {
+  if (bad(x)) return "—";
+  const a = Math.abs(x);
+  const t = a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 1 : 2) + "M" : a >= 1e4 ? Math.round(a / 1e3) + "K" : a >= 1e3 ? (a / 1e3).toFixed(1) + "K" : String(Math.round(a));
+  return x < 0 ? "($" + t + ")" : "$" + t;
+};

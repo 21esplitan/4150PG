@@ -1,13 +1,14 @@
-// Executive summary tab. Listens for results from the other sections; stores nothing.
+// Overview tab (the executive summary). Listens for results from the other sections; stores nothing.
 
 import { buildSummary } from "./summary.js";
-import { esc, fmtPct, fmtUsd } from "./format.js";
+import { esc, fmtPct, fmtUsd, fmtShort } from "./format.js";
+import { dumbbell } from "./company-ui.js";
 
 const STATUS = {
   good: { icon: "▲", text: "Strong" },
   watch: { icon: "●", text: "Watch" },
   concern: { icon: "▼", text: "Concern" },
-  na: { icon: "–", text: "Incomplete" },
+  na: { icon: "–", text: "No data" },
 };
 
 function fmt(v, kind) {
@@ -15,7 +16,7 @@ function fmt(v, kind) {
   if (kind === "pct") return fmtPct(v, 1);
   if (kind === "x") return v.toFixed(2) + "×";
   if (kind === "days") return v.toFixed(1) + " days";
-  return fmtUsd(v);
+  return fmtShort(v);
 }
 
 // Two-series line chart (prior year vs current year by month), one y-axis, crosshair tooltip,
@@ -92,7 +93,7 @@ const CMP_STATUS = { good: "▲ Better", watch: "● In line", concern: "▼ Beh
 function compareCard(c) {
   if (!c) {
     return `<div class="card"><h3>Site vs. company</h3>
-      <p class="hint">Upload the company-wide workbook on the <a href="#compare">Site vs. company</a> tab to compare this site with the whole company here.</p></div>`;
+      <p class="hint">Add the company-wide workbook on the <a href="#compare">Site vs. Company</a> tab to compare this site with the whole company here.</p></div>`;
   }
   const keys = ["fourWallMargin", "laborPct", "chemPct", "opexPct", "gaPct", "memberShare", "growth"];
   const rows = keys.map((k) => c.metrics.find((x) => x.key === k)).filter(Boolean);
@@ -117,14 +118,14 @@ export function mountSummary(root) {
   root.innerHTML = `
     <div class="section-head">
       <div>
-        <h2>Executive summary</h2>
-        <p class="hint">What the numbers say about this site and what to do about it</p>
+        <h2>Overview</h2>
+        <p class="hint">Where this site stands and what to do about it</p>
       </div>
-      <div class="section-actions"><button class="secondary" data-action="print">Print / save as PDF</button></div>
+      <div class="section-actions"><button class="secondary" data-action="print">Print one page</button></div>
     </div>
     <div id="sum-body"><div class="card empty-state">
-      <h3>Upload the site workbook to see the summary</h3>
-      <p class="hint">You'll get headline measures with a plain-English verdict, monthly car counts and memberships, and quantified recommendations. Detail for each area is in the other tabs.</p>
+      <h3>Choose the site workbook to begin</h3>
+      <p class="hint">You'll get a one-page overview: the headline, four key measures, what's working and what isn't, and the top actions with what each is worth. Add the company file on the Site vs. Company tab to compare the site with the whole company.</p>
     </div></div>
   `;
 
@@ -136,79 +137,111 @@ export function mountSummary(root) {
     queueMicrotask(() => { pending = false; draw(); });
   };
 
+  const tile = (k) => `
+    <div class="kpi status-${k.status}" title="${esc(k.why)}">
+      <div class="kpi-label">${esc(k.label)} <span class="info-dot" aria-hidden="true">i</span></div>
+      <div class="kpi-value">${fmt(k.value, k.fmt)}</div>
+      <div class="kpi-foot"><span class="badge ${k.status}"><span aria-hidden="true">${STATUS[k.status].icon}</span> ${STATUS[k.status].text}</span><span class="kpi-sub">${esc(k.sub)}</span></div>
+    </div>`;
+
   function draw() {
     const s = buildSummary(data, ctx);
     const mo = s.monthly;
-    const kpiCard = (k) => `
-      <div class="kpi status-${k.status}" title="${esc(k.why)}">
-        <div class="kpi-label">${esc(k.label)}</div>
-        <div class="kpi-value">${fmt(k.value, k.fmt)}</div>
-        <div class="badge ${k.status}"><span aria-hidden="true">${STATUS[k.status].icon}</span> ${STATUS[k.status].text}</div>
-        <div class="kpi-sub">${esc(k.sub)}</div>
-        <div class="kpi-why">${esc(k.why)}</div>
-      </div>`;
+    const urgent = s.recs.filter((r) => r.kind === "urgent"), cash = s.recs.filter((r) => r.kind === "cash");
+    const top = s.actions.slice(0, 3);
+    const vs = Object.values(s.vsCompany).filter(Boolean);
+    const carChart = mo ? lineChart("chart-cars", "Cars washed by month", mo.months, [
+      { name: s.labels.py, short: s.labels.py, color: "s2", values: mo.cars.py },
+      { name: s.labels.cy, short: s.labels.cy, color: "s1", values: mo.cars.cy },
+    ], (v) => (v >= 1000 ? Math.round(v / 1000) + "k" : String(Math.round(v)))) : "";
+    const memberChart = mo && mo.passes.cy.some(Number.isFinite) ? lineChart("chart-passes", "Unlimited members (month-end)", mo.months, [
+      { name: s.labels.py, short: s.labels.py, color: "s2", values: mo.passes.py },
+      { name: s.labels.cy, short: s.labels.cy, color: "s1", values: mo.passes.cy },
+    ], (v) => (v >= 1000 ? (v / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(Math.round(v)))) : "";
+    const coChart = vs.length ? dumbbell(vs, {
+      keys: ["fourWallMargin", "laborPct", "opexPct", "chemPct", "memberShare"], compact: true,
+      names: { fourWallMargin: "Store margin", laborPct: "Labor", opexPct: "Site op. costs", chemPct: "Chemicals", memberShare: "Membership" },
+      title: `${s.labels.cy} vs. company ${s.compare.coYear}, % of revenue`, note: "",
+    }) : "";
 
     root.querySelector("#sum-body").innerHTML = `
-      <div class="card verdict">
-        <h3>Verdict</h3>
-        <p>${s.verdict.map(esc).join(" ")}</p>
+      <div class="card headline">
+        <p class="headline-text">${esc(s.headline)}</p>
+        <p class="hint">${esc(s.labels.cy)} · revenue ${fmtShort(s.m.cy.revenue)} · ${s.compare ? `compared with the whole company (${s.compare.coYear})` : `<a href="#compare">add the company file</a> to compare with the whole company`}</p>
       </div>
 
-      <div class="kpis exec">${s.kpis.map(kpiCard).join("")}</div>
+      <div class="kpis exec">${s.kpis.map(tile).join("")}</div>
 
-      <div class="card">
-        <h3>Recommendations</h3>
-        ${s.recs.length ? `<ol class="recs">${s.recs.map((r) => `
-          <li>
-            <div class="rec-head"><strong>${r.urgent ? '<span class="badge concern">Urgent</span> ' : ""}${r.company ? '<span class="badge info">vs. company</span> ' : ""}${esc(r.title)}</strong><span class="rec-impact">${fmtUsd(r.impact)} <small>${esc(r.impactLabel)}</small></span></div>
-            <p>${esc(r.detail)}</p>
-            <p class="hint">How calculated: ${esc(r.how)}</p>
-          </li>`).join("")}</ol>` : `<p class="hint">No recommendations yet: complete the other tabs.</p>`}
-        <p class="hint">Starting points generated from the uploaded workbook and the inputs on the other tabs, urgent items first, then by dollar impact. Check each one before it goes in the client memo.</p>
+      <div class="grid-2 flags">
+        <div class="card flag good"><h3>What's working</h3>
+          ${s.flags.working.length ? `<ul>${s.flags.working.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="hint">Nothing stands out yet.</p>`}</div>
+        <div class="card flag bad"><h3>What needs attention</h3>
+          ${s.flags.notWorking.length ? `<ul>${s.flags.notWorking.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="hint">No red flags on the current figures.</p>`}</div>
       </div>
-
-      ${compareCard(s.compare)}
-
-      ${mo ? `<div class="grid-2 charts">
-        ${lineChart("chart-cars", "Monthly car count", mo.months, [
-          { name: s.labels.py, short: s.labels.py, color: "s2", values: mo.cars.py },
-          { name: s.labels.cy, short: s.labels.cy, color: "s1", values: mo.cars.cy },
-        ], (v) => (v >= 1000 ? Math.round(v / 1000) + "k" : String(Math.round(v))))}
-        ${mo.passes.cy.some(Number.isFinite) ? lineChart("chart-passes", "Unlimited members (month-end)", mo.months, [
-          { name: s.labels.py, short: s.labels.py, color: "s2", values: mo.passes.py },
-          { name: s.labels.cy, short: s.labels.cy, color: "s1", values: mo.passes.cy },
-        ], (v) => (v >= 1000 ? (v / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(Math.round(v)))) : ""}
-      </div>` : ""}
 
       <div class="grid-2">
         <div class="card">
-          <h3>Unit economics</h3>
-          <table class="fin metrics">
-            <thead><tr><th></th><th>${esc(s.labels.py)}</th><th>${esc(s.labels.cy)}</th></tr></thead>
-            <tbody>
-              <tr><th>Cars washed</th><td>${num(s.m.py.cars)}</td><td>${num(s.m.cy.cars)}</td></tr>
-              <tr><th>Revenue per car</th><td>${usd2(s.m.py.revPerCar)}</td><td>${usd2(s.m.cy.revPerCar)}</td></tr>
-              <tr><th>Labor per car</th><td>${usd2(s.m.py.laborPerCar)}</td><td>${usd2(s.m.cy.laborPerCar)}</td></tr>
-              <tr><th>Average unlimited members</th><td>${num(s.m.py.passes)}</td><td>${num(s.m.cy.passes)}</td></tr>
-              <tr><th>Membership revenue per member / month</th><td>${usd2(s.m.py.revPerMemberMonth)}</td><td>${usd2(s.m.cy.revPerMemberMonth)}</td></tr>
-              <tr class="sep"><th>Revenue</th><td>${fmtUsd(s.m.py.revenue)}</td><td>${fmtUsd(s.m.cy.revenue)}</td></tr>
-              <tr><th>Store-level (4-wall) income</th><td>${fmtUsd(s.m.py.fourWall)}</td><td>${fmtUsd(s.m.cy.fourWall)}</td></tr>
-              <tr><th>EBITDA (after allocated overhead)</th><td>${fmtUsd(s.m.py.ebitda)}</td><td>${fmtUsd(s.m.cy.ebitda)}</td></tr>
-              <tr><th>Interest (allocated debt)</th><td>${fmtUsd(s.m.py.interest)}</td><td>${fmtUsd(s.m.cy.interest)}</td></tr>
-              <tr class="strong"><th>Net income</th><td>${fmtUsd(s.m.py.netIncome)}</td><td>${fmtUsd(s.m.cy.netIncome)}</td></tr>
-            </tbody>
-          </table>
-          <p class="hint">Membership revenue = ${s.membershipLines.length ? esc(s.membershipLines.join(", ")) : "no unlimited-plan lines found"}.</p>
+          <h3>Top actions <span class="hint">ranked by profit a year</span></h3>
+          ${top.length ? `<ol class="actions">${top.map((r) => `
+            <li title="${esc(r.how)}"><div class="rec-head"><strong>${esc(r.title)}</strong><span class="rec-impact">+${fmtShort(r.impact)}<small>/yr</small></span></div>
+            <p>${esc(r.detail)}</p></li>`).join("")}</ol>` : `<p class="hint">No actions yet: complete the other tabs.</p>`}
         </div>
         <div class="card">
-          <h3>Workbook check</h3>
-          <ul class="checklist">${s.checks.map((c) => `<li class="${c.ok ? "pass" : "fail"}">${c.ok ? "✓" : "✗"} ${esc(c.label)}</li>`).join("")}</ul>
-          ${s.warnings.length ? `<div class="notice warn">${s.warnings.map(esc).join("<br>")}</div>` : `<p class="hint">Every figure on this dashboard was read from the uploaded file in this browser.</p>`}
-          <p class="hint">Return on capital = EBIT × (1 − tax) ÷ average invested capital (${fmtUsd(s.investedCapital)}: operating working capital + net PP&amp;E + other assets).</p>
+          <h3>Debt &amp; funding</h3>
+          ${urgent.length || cash.length ? `<ul class="funding">${[...urgent, ...cash].map((r) => `
+            <li title="${esc(r.how)}"><div class="rec-head"><strong>${r.urgent ? '<span class="badge concern">Urgent</span> ' : ""}${esc(r.title)}</strong><span class="rec-impact">${fmtShort(r.impact)} <small>${esc(r.impactLabel)}</small></span></div>
+            <p>${esc(r.detail)}</p></li>`).join("")}</ul>` : `<p class="hint">No funding issues on the current forecast.</p>`}
         </div>
       </div>
+
+      ${carChart || coChart ? `<div class="grid-2 charts">${carChart}${coChart || memberChart}</div>` : ""}
+
+      <details class="more">
+        <summary>Details: every recommendation, more measures and the data checks</summary>
+        <div class="kpis exec">${s.more.map(tile).join("")}</div>
+        <div class="card verdict"><h3>Verdict (for the memo)</h3><p>${s.verdict.map(esc).join(" ")}</p></div>
+        <div class="card">
+          <h3>All recommendations</h3>
+          ${s.recs.length ? `<ol class="recs">${s.recs.map((r) => `
+            <li>
+              <div class="rec-head"><strong>${r.urgent ? '<span class="badge concern">Urgent</span> ' : ""}${r.kind === "cash" ? '<span class="badge info">One-time cash</span> ' : ""}${r.company ? '<span class="badge info">vs. company</span> ' : ""}${esc(r.title)}</strong><span class="rec-impact">${fmtUsd(r.impact)} <small>${esc(r.impactLabel)}</small></span></div>
+              <p>${esc(r.detail)}</p>
+              <p class="hint">How calculated: ${esc(r.how)}</p>
+            </li>`).join("")}</ol>` : `<p class="hint">No recommendations yet.</p>`}
+          <p class="hint">Urgent items first, then actions ranked by the profit they add a year, then one-time cash. Check each one before it goes in the client memo.</p>
+        </div>
+        ${coChart && memberChart ? `<div class="grid-2 charts">${memberChart}</div>` : ""}
+        ${compareCard(s.compare)}
+        <div class="grid-2">
+          <div class="card">
+            <h3>Unit economics</h3>
+            <table class="fin metrics">
+              <thead><tr><th></th><th>${esc(s.labels.py)}</th><th>${esc(s.labels.cy)}</th></tr></thead>
+              <tbody>
+                <tr><th>Cars washed</th><td>${num(s.m.py.cars)}</td><td>${num(s.m.cy.cars)}</td></tr>
+                <tr><th>Revenue per car</th><td>${usd2(s.m.py.revPerCar)}</td><td>${usd2(s.m.cy.revPerCar)}</td></tr>
+                <tr><th>Labor per car</th><td>${usd2(s.m.py.laborPerCar)}</td><td>${usd2(s.m.cy.laborPerCar)}</td></tr>
+                <tr><th>Average unlimited members</th><td>${num(s.m.py.passes)}</td><td>${num(s.m.cy.passes)}</td></tr>
+                <tr><th>Membership revenue per member / month</th><td>${usd2(s.m.py.revPerMemberMonth)}</td><td>${usd2(s.m.cy.revPerMemberMonth)}</td></tr>
+                <tr class="sep"><th>Revenue</th><td>${fmtUsd(s.m.py.revenue)}</td><td>${fmtUsd(s.m.cy.revenue)}</td></tr>
+                <tr><th>Store-level (4-wall) income</th><td>${fmtUsd(s.m.py.fourWall)}</td><td>${fmtUsd(s.m.cy.fourWall)}</td></tr>
+                <tr><th>EBITDA (after allocated overhead)</th><td>${fmtUsd(s.m.py.ebitda)}</td><td>${fmtUsd(s.m.cy.ebitda)}</td></tr>
+                <tr><th>Interest (allocated debt)</th><td>${fmtUsd(s.m.py.interest)}</td><td>${fmtUsd(s.m.cy.interest)}</td></tr>
+                <tr class="strong"><th>Net income</th><td>${fmtUsd(s.m.py.netIncome)}</td><td>${fmtUsd(s.m.cy.netIncome)}</td></tr>
+              </tbody>
+            </table>
+            <p class="hint">Membership revenue = ${s.membershipLines.length ? esc(s.membershipLines.join(", ")) : "no unlimited-plan lines found"}.</p>
+          </div>
+          <div class="card">
+            <h3>Workbook check</h3>
+            <ul class="checklist">${s.checks.map((c) => `<li class="${c.ok ? "pass" : "fail"}">${c.ok ? "✓" : "✗"} ${esc(c.label)}</li>`).join("")}</ul>
+            ${s.warnings.length ? `<div class="notice warn">${s.warnings.map(esc).join("<br>")}</div>` : `<p class="hint">Every figure on this dashboard was read from the uploaded file in this browser.</p>`}
+            <p class="hint">Return on capital = EBIT × (1 − tax) ÷ average invested capital (${fmtUsd(s.investedCapital)}: operating working capital + net PP&amp;E + other assets).</p>
+          </div>
+        </div>
+      </details>
     `;
-    root.querySelectorAll("figure.chart").forEach(wireChart);
+    root.querySelectorAll("figure.chart:not(.dumbbell)").forEach(wireChart);
   }
 
   document.addEventListener("cleancar:wacc", (e) => { ctx.wacc = e.detail; render(); });

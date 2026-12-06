@@ -1,8 +1,8 @@
 // Forecast dashboard section (#2). Assumptions the user changes are saved in this browser's localStorage;
 // workbook figures are never saved or sent anywhere.
 
-import { coreFigures, forecastDefaults, historicalRatios, runForecast } from "./forecast.js";
-import { esc, fmtAcct, fmtPct, fmtUsd, kpi, store } from "./format.js";
+import { coreFigures, forecastDefaults, historicalRatios, runForecast, CAPEX_SOURCE } from "./forecast.js";
+import { esc, fmtAcct, fmtPct, fmtShort, fmtUsd, kpi, store } from "./format.js";
 
 const STORE = store("cleancar.forecast.assumptions.v1", () => ({}));
 
@@ -20,11 +20,11 @@ const GROUPS = [
     ["otherNet", "Other income / (expense)", "$/yr", "excl. interest & depreciation; past amounts were one-time"],
     ["depRate", "Depreciation", "% of beg. gross PP&E", ""],
     ["interestRate", "Interest rate on debt", "%", "applied to beginning debt incl. prior EFN debt"],
-    ["taxRate", "Income tax rate", "% of pretax", "pass-through LLCs pay ~0 at the entity level"],
+    ["taxRate", "Income tax rate", "% of pretax", "default = the Cost of Capital tab's rate"],
     ["payout", "Owner distributions", "% of net income", "only when net income is positive"],
   ]],
   ["Balance sheet (% of revenue unless noted)", [
-    ["capexPct", "Capital expenditures", "% of revenue", "default ≈ depreciation (maintenance capex)"],
+    ["capexPct", "Capital expenditures", "% of revenue", "default 5%: maintenance level (hover for source)"],
     ["repayment", "Scheduled debt principal", "$/yr", "default = last year's paydown"],
     ["cashPct", "Operating cash", "%", ""],
     ["arPct", "Accounts receivable", "%", ""],
@@ -40,25 +40,27 @@ const GROUPS = [
 export function mountForecast(root) {
   let a = STORE.load();
   let core = null;
+  let waccTax = null; // tax rate from the Cost of Capital tab (decimal)
+  const fopts = () => ({ taxRate: waccTax });
 
   root.innerHTML = `
     <div class="section-head">
       <div>
-        <h2>2. Forecast: Income Statement, Balance Sheet &amp; Cash Flow</h2>
-        <p class="hint">Percent-of-sales forecast · external funds needed (EFN) plug · indirect cash flow statement · free cash flow</p>
+        <h2>Cash &amp; Funding Forecast</h2>
+        <p class="hint">How much outside money the site needs over the next few years, and its free cash flow</p>
       </div>
       <div class="section-actions">
         <button class="secondary" data-action="reset">Reset to workbook ratios</button>
       </div>
     </div>
     <div id="fc-results"><p class="hint card">Upload the site workbook to build the forecast.</p></div>
-    <div id="fc-inputs"></div>
+    <details class="assumptions-panel"><summary>Edit assumptions</summary><div id="fc-inputs"></div></details>
   `;
 
   function renderInputs() {
     const box = root.querySelector("#fc-inputs");
     if (!core) { box.innerHTML = ""; return; }
-    const d = forecastDefaults(core);
+    const d = forecastDefaults(core, fopts());
     const h = historicalRatios(core).cy;
     const cyLabel = core.years.cy ? `FY${core.years.cy}` : "CY";
     const ref = (k) => {
@@ -70,11 +72,13 @@ export function mountForecast(root) {
     const field = ([k, label, unit, hint]) => {
       const shown = (x) => (x !== "" && Number.isFinite(Number(x)) ? String(Math.round(Number(x) * 100) / 100) : x);
       const typed = a[k] !== undefined && a[k] !== "";
-      const v = typed ? a[k] : shown(d[k]);
+      const held = !typed && d.held.includes(k);
+      const v = typed ? a[k] : held ? "" : shown(d[k]);
       const changed = typed && shown(a[k]) !== shown(d[k]);
-      return `<tr${changed ? ' class="changed"' : ""}>
-        <th>${esc(label)}${hint ? `<span class="foot">${esc(hint)}</span>` : ""}</th>
-        <td><span class="input-wrap"><input data-key="${k}" inputmode="decimal" value="${esc(v)}"><span class="unit">${esc(unit)}</span></span></td>
+      const foot = held ? `negative balance in ${cyLabel}: held at that balance; enter a rate to grow it with revenue` : k === "taxRate" && waccTax !== null ? "from the Cost of Capital tab" : hint;
+      return `<tr${changed ? ' class="changed"' : ""}${k === "capexPct" ? ` title="${esc(CAPEX_SOURCE)}"` : ""}>
+        <th>${esc(label)}${foot ? `<span class="foot">${esc(foot)}</span>` : ""}</th>
+        <td><span class="input-wrap"><input data-key="${k}" inputmode="decimal" value="${esc(v)}"${held ? ' placeholder="held"' : ""}><span class="unit">${esc(unit)}</span></span></td>
         <td class="ref">${ref(k) ? `${cyLabel}: ${ref(k)}` : ""}</td>
       </tr>`;
     };
@@ -116,9 +120,10 @@ export function mountForecast(root) {
   function renderResults() {
     const box = root.querySelector("#fc-results");
     if (!core) return;
-    const r = runForecast(core, a);
+    const r = runForecast(core, a, fopts());
     document.dispatchEvent(new CustomEvent("cleancar:forecast", { detail: { result: r } }));
     const f1 = r.forecast[0], fl = r.forecast[r.forecast.length - 1];
+    const yr = (x) => x.label.replace(/F$/, ""); // "FY2027F" -> "FY2027" in headings
     const cols = [...r.actual.map((x) => ({ ...x, forecast: false })), ...r.forecast.map((x) => ({ ...x, forecast: true }))];
     const isc = (k) => (c) => c.is[k];
     const bsc = (k) => (c) => c.bs[k];
@@ -131,12 +136,13 @@ export function mountForecast(root) {
     box.innerHTML = `
       ${core.warnings.length ? `<div class="notice warn">${core.warnings.map(esc).join("<br>")}</div>` : ""}
       ${r.issues.length ? `<div class="notice warn">${r.issues.map(esc).join("<br>")}</div>` : ""}
+      ${r.notes.length ? `<div class="notice">${r.notes.map(esc).join("<br>")}</div>` : ""}
       <div class="kpis">
-        ${kpi(`${esc(f1.label)} revenue`, fmtUsd(f1.is.revenue), `${fmtPct(r.growth, 1)} growth`)}
-        ${kpi(`${esc(f1.label)} net income`, fmtUsd(f1.is.netIncome), `EBIT ${fmtUsd(f1.is.ebit)}`)}
-        ${kpi(`${esc(f1.label)} EFN`, fmtUsd(f1.efnNew), f1.efnNew >= 0 ? "new outside funding needed" : "surplus funds")}
-        ${kpi(`Cumulative EFN by ${esc(fl.label)}`, fmtUsd(fl.efnCum), `over ${r.years} year${r.years > 1 ? "s" : ""}`)}
-        ${kpi(`${esc(f1.label)} free cash flow`, fmtUsd(f1.fcf.fcf), "EBIT(1−t) + dep − capex − ΔNOWC")}
+        ${kpi(`${esc(yr(f1))} outside funding needed`, fmtShort(f1.efnNew), f1.efnNew >= 0 ? "new money from a lender or head office (EFN)" : "surplus funds")}
+        ${kpi(`Total by ${esc(yr(fl))}`, fmtShort(fl.efnCum), `over ${r.years} year${r.years > 1 ? "s" : ""}`)}
+        ${kpi(`${esc(yr(f1))} revenue`, fmtShort(f1.is.revenue), `${fmtPct(r.growth, 1)} growth`)}
+        ${kpi(`${esc(yr(f1))} net income`, fmtShort(f1.is.netIncome), `operating profit (EBIT) ${fmtShort(f1.is.ebit)}`)}
+        ${kpi(`${esc(yr(f1))} free cash flow`, fmtShort(f1.fcf.fcf), "after capital spending and working capital")}
       </div>
       <p class="checks">
         <span class="${balances ? "pass" : "fail"}">${balances ? "✓" : "✗"} Balance sheets balance</span>
@@ -237,6 +243,15 @@ export function mountForecast(root) {
     STORE.save(a);
     renderInputs();
     renderResults();
+  });
+
+  // The Cost of Capital tab announces its tax rate; the forecast uses it unless one is typed here.
+  document.addEventListener("cleancar:wacc", (e) => {
+    const t = e.detail?.t;
+    const next = Number.isFinite(t) ? t : null;
+    if (next === waccTax) return;
+    waccTax = next;
+    if (core) { renderInputs(); renderResults(); }
   });
 
   return {

@@ -35,10 +35,14 @@ async function handleFile(file) {
     status.className = "status ok";
     status.textContent = "Loaded: " + data.title + " (" + file.name + "). Data stays in this browser tab.";
     $("site-title").textContent = data.title;
+    $("replace-file").hidden = false;
+    $("replace-file").title = "Loaded " + file.name + ". Data stays in this browser tab.";
     document.body.classList.add("loaded");
+    fileInput.value = ""; // so choosing the same file again reloads it
   } catch (err) {
     console.error(err);
     status.className = "status error";
+    document.body.classList.remove("loaded"); // show the upload box again so the error is visible
     status.textContent = err.message || String(err);
   }
 }
