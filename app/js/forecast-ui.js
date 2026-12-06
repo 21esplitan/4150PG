@@ -4,14 +4,15 @@
 import { coreFigures, forecastDefaults, historicalRatios, runForecast, CAPEX_SOURCE } from "./forecast.js";
 import { esc, fmtAcct, fmtPct, fmtShort, fmtUsd, kpi, store } from "./format.js";
 
-const STORE = store("cleancar.forecast.assumptions.v1", () => ({}));
+const STORE = store("cleancar.forecast.assumptions.v2", () => ({}));
 
 // [key, label, unit, hint]
 const GROUPS = [
   ["Growth", [
     ["years", "Years to forecast", "yrs", "1 to 5"],
-    ["carGrowth", "Car-count growth", "%/yr", ""],
-    ["priceGrowth", "Revenue per car growth", "%/yr", "price, mix and unlimited-pass uptake"],
+    ["memberGrowth", "Unlimited member growth", "%/yr", "default = car-count growth; members grew faster last year"],
+    ["memberPriceGrowth", "Price per member growth", "%/yr", "revenue per member per month"],
+    ["otherRevGrowth", "Other revenue growth", "%/yr", "single washes, fleet and other; default flat"],
   ]],
   ["Income statement (% of revenue unless noted)", [
     ["cosPct", "Cost of sales", "%", ""],
@@ -151,6 +152,8 @@ export function mountForecast(root) {
 
       ${table("Income statement", cols, [
         ["Revenue", isc("revenue"), "strong"],
+        ["&nbsp;&nbsp;Unlimited member revenue (members × price × 12)", isc("memberRevenue")],
+        ["&nbsp;&nbsp;Other revenue (single washes, fleet, other)", isc("otherRevenue")],
         ["Cost of sales", isc("cos")],
         ["Gross profit", isc("grossProfit"), "sub"],
         ["Operating expenses", isc("opex")],

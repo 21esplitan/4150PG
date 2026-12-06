@@ -2,7 +2,7 @@
 
 A Progressive Web App (PWA) that turns one CleanCar location's financial statements into a financial statement analysis dashboard. Built for the 4150 final project.
 
-**Team:** Deacon Colwell, Tanner Esplin, Jacob Ostler, Wade Philips
+**Team:** Deacon Colwell, Tanner Esplin, Jacob Ostler, Wade Phillips
 
 > **Privacy:** All client data is processed **in the browser only**. The app never sends the workbook or any figures to a server or an AI service.
 
@@ -32,7 +32,7 @@ Work is split by the assignment's learning objectives.
 | 3 | **Short-term asset management:** DSO, DIO, DPO, cash conversion cycle, benchmark gaps, credit-policy changes | Jacob Ostler |
 | 4 | **Recommendations:** specific, quantified, defensible | _TBD, after #1–#3 processes are done_ |
 | 5 | **Progressive Web App:** dashboard, in-browser-only data processing | _TBD, after #1–#3 processes are done_ |
-| — | **Client memo** (Deliverable 2) | Wade Philips |
+| — | **Client memo** (Deliverable 2) | Wade Phillips |
 
 Each owner documents their process (inputs, workbook cells/tabs used, formulas, assumptions, sources) so #4 and #5 can be built from it.
 
@@ -63,13 +63,13 @@ Each owner documents their process (inputs, workbook cells/tabs used, formulas, 
 - [x] Cost of debt via **yield to maturity**
 - [x] Capital-structure weights and the final WACC
 - [x] Market inputs shown with their sources
-- [x] Enter sourced market inputs (risk-free rate, MRP, size premium, comparable betas and market values), gathered Dec 5, 2026; each source is in its row. Mister Car Wash went private in mid-2026, so its beta is the pre-deal Bloomberg figure
+- [x] Enter sourced market inputs (risk-free rate, MRP, comparable betas and market values), gathered Dec 5, 2026; each source is in its row. Team choices (Dec 6): equity risk premium 4.62% (Damodaran trailing 12-month), no size premium, median beta of the five comps, cost of debt 8.76% (single-B market yield), site tax 0% (pass-through LLC) Mister Car Wash went private in mid-2026, so its beta is the pre-deal Bloomberg figure
 - [ ] Re-check betas and market caps on the valuation date
-- [x] **Fill from workbook** button: cost of debt = interest (excl. extinguishment loss) ÷ average debt; site tax rate = effective rate, or 0% for the pass-through LLCs; each with a source note and a list of things to check
-- [ ] Decide the site tax rate (0% pass-through vs. the owners' 21-25%) and whether the implied cost of debt is too low for a site with weak interest coverage; explain both in the memo
+- [x] **Fill from workbook** button: site tax rate = effective rate, or 0% for the pass-through LLCs; the agreed 8.76% cost of debt is kept and the workbook's implied rate (interest ÷ average debt) is shown only as a check
+- [x] Site tax rate 0% (pass-through) and market-yield cost of debt, because the implied rate is too low for a site with weak interest coverage; explain both in the memo
 
 #### 2. Three-statement forecast
-- [x] Forecast **income statement** (percent of sales; revenue = car-count growth × revenue-per-car growth)
+- [x] Forecast **income statement** (percent of sales; revenue = unlimited members × price per member per month × 12, plus other revenue such as single washes; members, price and other revenue each have their own growth rate)
 - [x] Forecast **balance sheet** with an **external funds needed (EFN)** plug (new debt or owner funding)
 - [x] **Cash flow statement** derived from the forecast (indirect method; checked against the change in cash)
 - [x] **Free cash flow**

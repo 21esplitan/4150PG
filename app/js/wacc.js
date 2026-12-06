@@ -215,16 +215,16 @@ export function computeWacc(a, data) {
 
 // ---------- Default assumptions ----------
 // Market inputs gathered Dec 5, 2026, each with its source. Re-check betas and market caps on the
-// valuation date (free sources disagree and move daily). Site-specific inputs (site tax rate, cost of
-// debt) start blank on purpose: they depend on the uploaded workbook and the site's loan terms.
+// valuation date (free sources disagree and move daily). The site tax rate (0%, LLC) and cost of debt
+// (single-B market yield) are the team's agreed defaults.
 
 export function defaultAssumptions() {
   return {
     rf: { value: "5.0", source: "10-year U.S. Treasury yield, 5.01-5.02% close on Dec 4, 2026 (Treasury yields snapshot, Seeking Alpha / ETF Trends, 12/4/2026). Update to the valuation date from Treasury.gov." },
-    mrp: { value: "5.0", source: "Kroll recommended U.S. equity risk premium, 5.0%, reaffirmed as of Sep 2, 2026 (kroll.com). Alternative: Damodaran implied ERP 4.23% at Jan 1, 2026." },
-    sizePremium: { value: "2.59", source: "Kroll CRSP Deciles Size Premia, Micro-cap (deciles 9-10) = 2.59% as of 12/31/2025 (Kroll Cost of Capital Navigator, as cited in an HKEX listing document, 10/30/2026). Decile 10 alone is higher (about 4.7%, 1926-2023); a single site is smaller than any listed company, so this is a judgment call." },
+    mrp: { value: "4.62", source: "Damodaran implied equity risk premium, trailing 12-month, 12/1/2026 (pages.stern.nyu.edu/~adamodar). We use the trailing 12-month figure because it backs the premium out of today's index level and the cash investors actually received over the last year, so it moves with the market instead of being a fixed long-run average. Other Damodaran versions: cash yield 3.97%, 10-year cash-flow 6.08%. Kroll's recommended premium is 5.0%." },
+    sizePremium: { value: "0", source: "None applied (judgment). Kroll's CRSP micro-cap premium (2.59%) is measured on stand-alone listed companies. This site is one location of a larger company that funds it, and its cost of debt below is already a single-B rate, so adding a size premium would double count small-company risk. The size premium is also debated among valuation experts. If the team wants one, enter it here and say why in the memo." },
     specificPremium: { value: "0", source: "Judgment: none added. Consider 1-2% for single-site concentration and the funding gap, and explain it in the memo." },
-    siteTax: { value: "", source: "" },
+    siteTax: { value: "0", source: "CleanCar is an LLC taxed as a pass-through, so it pays no entity-level income tax and gets no tax shield on interest. Alternative: the owners' rate (about 21-25%). The comparable companies keep their own tax rates for unlevering their betas." },
     betaAverage: "median",
     comps: [
       { name: "Mister Car Wash", ticker: "MCW", beta: "0.95", equity: "1800", debt: "1800", tax: "26.8", include: true,
@@ -239,7 +239,8 @@ export function defaultAssumptions() {
         source: "Beta 0.55, 5-year monthly vs S&P/TSX (Yahoo Finance, early 2026; other sources range 0.18-0.81, the weakest input). Market cap $2.56B on 27.84M shares (StockAnalysis). Debt about $984M gross before leases at 9/30/2026 (Q3 2026 Form 6-K). Tax 26.5% Canadian combined rate." },
     ],
     structure: { method: "comps", customDV: "" },
-    debt: { method: "ytm", price: "", face: "100", coupon: "", years: "", freq: "2", custom: "", source: "" },
+    debt: { method: "custom", price: "", face: "100", coupon: "", years: "", freq: "2", custom: "8.76",
+      source: "ICE BofA single-B U.S. high-yield effective yield, 8.76% (FRED), used as a market yield-to-maturity proxy for a weak-credit borrower (the BB yield is 6.97%). The site's embedded loan rate (interest ÷ average debt) is not used because it does not show what a lender would charge today." },
     publicFirm: { ticker: "MCW", rd: "", rdSource: "" },
   };
 }
@@ -292,8 +293,13 @@ export function fillFromWorkbook(a, data) {
     if (s.coverage !== null && s.coverage < 1.5) {
       checks.push(`Interest coverage is ${s.coverage.toFixed(2)}×, so a lender pricing new debt today would likely charge more than ${p2(s.impliedRd)}.`);
     }
-    out.debt = { ...out.debt, method: "implied", source: src };
-    changes.push(`Cost of debt: implied from the workbook, ${p2(s.impliedRd)}`);
+    if (a.debt.method === "custom" && String(a.debt.custom).trim() !== "") {
+      // The team's agreed rate stays; the workbook's implied rate is only a comparison.
+      checks.push(`Cost of debt kept at ${a.debt.custom}% (market yield). The workbook's implied rate is ${p2(s.impliedRd)}, which shows what the site pays now, not what a lender would charge today.`);
+    } else {
+      out.debt = { ...out.debt, method: "implied", source: src };
+      changes.push(`Cost of debt: implied from the workbook, ${p2(s.impliedRd)}`);
+    }
   } else {
     checks.push("The workbook has no interest expense or debt, so the cost of debt was not changed.");
   }

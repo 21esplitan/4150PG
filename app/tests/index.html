@@ -59,7 +59,9 @@
     }
 
     const blank = W.computeWacc(W.defaultAssumptions(), null);
-    test("Default inputs report what is missing (site tax, cost of debt)", blank.wacc === null && blank.issues.length > 0);
+    test("Default inputs give a WACC with no missing pieces (tax 0%, cost of debt 8.76%, ERP 4.62%, no size premium)",
+      blank.wacc !== null && blank.issues.length === 0 && blank.inputs.t === 0 && near(blank.rd, 0.0876, 1e-12) && near(blank.inputs.mrp, 0.0462, 1e-12) && blank.inputs.sizeP === 0,
+      blank.wacc !== null ? (blank.wacc * 100).toFixed(2) + "%" : blank.issues.join("; "));
     // Sourced defaults: median unlevered beta 0.563197 (Valvoline-Driven-MCW middle), median D/E 0.674419 (Monro).
     test("Sourced defaults: median unlevered beta", near(blank.betaU, 0.563197, 1e-6), blank.betaU && blank.betaU.toFixed(4));
     test("Sourced defaults: median comparable D/E", near(blank.compsDE, 0.674419, 1e-6));
@@ -80,10 +82,10 @@
         test("Workbook: no missing lines", s.warnings.length === 0, s.warnings.join("; "));
         window.__site = s;
         const wf = W.fillFromWorkbook(W.defaultAssumptions(), data);
-        test("Fill from workbook: cost of debt = interest ÷ average debt", wf.a.debt.method === "implied" && /\d/.test(wf.a.debt.source), wf.changes.join("; "));
+        test("Fill from workbook: agreed cost of debt kept, implied rate shown only as a check", wf.a.debt.method === "custom" && wf.a.debt.custom === "8.76" && wf.checks.some((c) => /implied rate/.test(c)), wf.checks.join(" | "));
         test("Fill from workbook: tax rate filled with a source", wf.a.siteTax.value !== "" && wf.a.siteTax.source.length > 20, wf.a.siteTax.value + "%");
         const wr = W.computeWacc(wf.a, data);
-        test("Fill from workbook: sourced defaults + workbook give a WACC", wr.wacc !== null && Math.abs(wr.rd - s.impliedRd) < 1e-12 && wr.issues.length === 0, wr.wacc !== null ? (wr.wacc * 100).toFixed(2) + "%" : wr.issues.join("; "));
+        test("Fill from workbook: sourced defaults + workbook give a WACC", wr.wacc !== null && near(wr.rd, 0.0876, 1e-12) && wr.issues.length === 0, wr.wacc !== null ? (wr.wacc * 100).toFixed(2) + "%" : wr.issues.join("; "));
         test("Fill from workbook: market inputs untouched", JSON.stringify(wf.a.comps) === JSON.stringify(W.defaultAssumptions().comps) && wf.a.rf.value === W.defaultAssumptions().rf.value);
 
         // Forecast (#2) and working capital (#3)
@@ -98,10 +100,15 @@
         const y1 = fc.forecast[0];
         test("Forecast: EFN = assets − liabilities − equity before plug",
           Math.abs(y1.efnCum - (y1.bs.ta - (y1.bs.tl - y1.bs.efnDebt) - y1.bs.te)) < 0.01, Math.round(y1.efnCum).toLocaleString());
-        test("Forecast: revenue = base × (1+g_cars)(1+g_price)",
-          Math.abs(y1.is.revenue - core.is.cy.revenue * (1 + fc.growth)) < 0.01);
+        const c0 = core.is.cy, d0 = fc.defaults;
+        const memberYes = c0.passes > 0 && c0.memberRev > 0;
+        test("Forecast: revenue = members × price × 12 + other revenue",
+          Math.abs(y1.is.revenue - (y1.is.members * y1.is.pricePerMember * 12 + y1.is.otherRevenue)) < 0.01 && memberYes,
+          `${Math.round(y1.is.members)} members × $${y1.is.pricePerMember.toFixed(2)} × 12 + $${Math.round(y1.is.otherRevenue)}`);
+        test("Forecast: year-1 member revenue = base members × (1+g) × base price × (1+g) × 12",
+          Math.abs(y1.is.memberRevenue - c0.passes * (1 + Number(d0.memberGrowth) / 100) * (c0.memberRev / c0.passes / 12) * (1 + Number(d0.memberPriceGrowth) / 100) * 12) < 0.01);
         test("Forecast: zero growth & default ratios reproduce base-year cost structure",
-          (() => { const z = F.runForecast(core, { carGrowth: "0", priceGrowth: "0" }); return Math.abs(z.forecast[0].is.cos - core.is.cy.cos) < 1; })());
+          (() => { const z = F.runForecast(core, { memberGrowth: "0", memberPriceGrowth: "0", otherRevGrowth: "0" }); return Math.abs(z.forecast[0].is.revenue - core.is.cy.revenue) < 0.01 && Math.abs(z.forecast[0].is.cos - core.is.cy.cos) < 1; })());
         test("Forecast: capex defaults to the 5% maintenance level", fc.defaults.capexPct === F.CAPEX_DEFAULT && Math.abs(fc.forecast[0].cf.capex - 0.05 * fc.forecast[0].is.revenue) < 0.01);
         test("Forecast: negative base-year lines are held flat, not grown with revenue",
           fc.held.every((k) => fc.forecast.every((yy) => yy.bs[{ apPct: "ap", ccPct: "cc", accruedPct: "accrued", deferredPct: "deferred", cashPct: "cash", arPct: "ar", invPct: "inventory", prepaidPct: "prepaid" }[k]] === core.bs.cy[{ apPct: "ap", ccPct: "cc", accruedPct: "accrued", deferredPct: "deferred", cashPct: "cash", arPct: "ar", invPct: "inventory", prepaidPct: "prepaid" }[k]])), fc.held.join(", ") || "none negative");

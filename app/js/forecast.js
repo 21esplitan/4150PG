@@ -1,9 +1,11 @@
-// Three-statement forecast with an EFN plug - Learning objective #2
+// Three-statement forecast with an EFN plug - Learning objective #2 (owner: Tanner Esplin)
 //
 // Pure functions: no DOM, no network. Rates are DECIMALS (0.05 = 5%).
 //
 // Method (percent-of-sales, as in Brigham & Ehrhardt):
-//   Revenue        = prior revenue x (1 + car-count growth) x (1 + revenue-per-car growth)
+//   Revenue        = unlimited members x price per member per month x 12  +  other revenue (single washes etc.)
+//                    members, price and other revenue each grow at their own rate; with no member data in the
+//                    workbook, all revenue is treated as "other revenue"
 //   Operating costs (cost of sales, operating expenses, G&A) = % of revenue
 //   Depreciation   = rate x beginning gross PP&E;  Interest = rate x beginning debt (incl. prior EFN debt),
 //                    so there is no circular reference
@@ -24,6 +26,10 @@ import { num, pct } from "./format.js";
 
 const div = (a, b) => (b ? a / b : 0);
 
+// Unlimited-member revenue model: members (average count) x price per member per month x 12.
+const hasMembers = (x) => x.passes > 0 && x.memberRev > 0;
+const memberPrice = (x) => (hasMembers(x) ? x.memberRev / x.passes / 12 : null);
+
 // Default maintenance capex. Mister Car Wash's 2025 guidance puts non-growth capex (store maintenance,
 // productivity and integration) at $50-55M on about $1.05B of revenue, about 5%; an upper bound for maintenance.
 export const CAPEX_DEFAULT = "5";
@@ -42,13 +48,17 @@ export function forecastDefaults(core, opts = {}) {
   const p2 = (x) => (Number.isFinite(x) ? String(x * 100) : "");
   const carGrowth = p.cars > 0 && c.cars > 0 ? c.cars / p.cars - 1 : 0;
   const revGrowth = p.revenue ? c.revenue / p.revenue - 1 : 0;
-  const priceGrowth = (1 + revGrowth) / (1 + carGrowth) - 1;
+  const hasMem = hasMembers(c);
+  const pm = memberPrice(c), pmPrev = memberPrice(p);
   const avgDebt = (Math.abs(bp.debt) + Math.abs(b.debt)) / 2;
   const interest = c.interest - c.extinguish;
   return {
     years: "3",
-    carGrowth: p2(carGrowth),
-    priceGrowth: p2(priceGrowth),
+    // Members default to the car-count growth (the workbook's member growth is much faster and not a safe
+    // forecast; it is shown next to the input for reference). Price follows last year's change.
+    memberGrowth: p2(carGrowth),
+    memberPriceGrowth: p2(pm && pmPrev ? pm / pmPrev - 1 : 0),
+    otherRevGrowth: p2(hasMem ? 0 : revGrowth),
     cosPct: p2(div(c.cos, c.revenue)),
     opexPct: p2(div(c.opex, c.revenue)),
     gaPct: p2(div(c.ga, c.revenue)),
@@ -87,8 +97,10 @@ export function historicalRatios(core) {
     };
   }
   const p = core.is.py, c = core.is.cy;
-  out.cy.carGrowth = p.cars > 0 ? c.cars / p.cars - 1 : null;
-  out.cy.priceGrowth = p.cars > 0 && c.cars > 0 && p.revenue ? (c.revenue / c.cars) / (p.revenue / p.cars) - 1 : null;
+  out.cy.memberGrowth = hasMembers(p) && hasMembers(c) ? c.passes / p.passes - 1 : null;
+  out.cy.memberPriceGrowth = memberPrice(p) && memberPrice(c) ? memberPrice(c) / memberPrice(p) - 1 : null;
+  const otherRev = (x) => x.revenue - (hasMembers(x) ? x.memberRev : 0);
+  out.cy.otherRevGrowth = otherRev(p) > 0 ? otherRev(c) / otherRev(p) - 1 : null;
   out.cy.depRate = div(c.dep, core.bs.py.grossPPE);
   out.cy.capex = core.bs.cy.netPPE - core.bs.py.netPPE + c.dep; // net of disposals
   out.cy.capexPct = div(out.cy.capex, c.revenue);
@@ -148,7 +160,7 @@ export function runForecast(core, a, opts = {}) {
   const issues = [];
 
   const years = Math.min(5, Math.max(1, Math.round(num(val("years")) ?? 3)));
-  const g = (1 + P("carGrowth")) * (1 + P("priceGrowth")) - 1;
+  const gMembers = P("memberGrowth"), gPrice = P("memberPriceGrowth"), gOther = P("otherRevGrowth");
   const t = P("taxRate");
   const payout = P("payout");
   const repayment = num(val("repayment")) ?? 0;
@@ -164,9 +176,16 @@ export function runForecast(core, a, opts = {}) {
   const base = { ...core.bs.cy, efnDebt: 0, efnEquity: 0 };
   const out = [];
   let prev = base, prevRev = core.is.cy.revenue;
+  const cyIn = core.is.cy, withMembers = hasMembers(cyIn);
+  let members = withMembers ? cyIn.passes : 0;
+  let price = withMembers ? memberPrice(cyIn) : 0;
+  let otherRevenue = cyIn.revenue - (withMembers ? cyIn.memberRev : 0);
+  if (!withMembers) notes.push("No unlimited-member revenue or member count was found in the workbook, so all revenue grows at the \"other revenue\" rate.");
 
   for (let i = 1; i <= years; i++) {
-    const revenue = prevRev * (1 + g);
+    members *= 1 + gMembers; price *= 1 + gPrice; otherRevenue *= 1 + gOther;
+    const memberRevenue = members * price * 12;
+    const revenue = memberRevenue + otherRevenue;
     const cos = P("cosPct") * revenue, opex = P("opexPct") * revenue, ga = P("gaPct") * revenue;
     const dep = P("depRate") * prev.grossPPE;
     const ebit = revenue - cos - opex - ga + otherNet - dep;
@@ -177,7 +196,7 @@ export function runForecast(core, a, opts = {}) {
     const netIncome = pretax - tax;
     const distributions = Math.max(0, netIncome) * payout;
     const capex = P("capexPct") * revenue;
-    const is = { revenue, cos, grossProfit: revenue - cos, opex, fourWall: revenue - cos - opex, ga, otherNet, dep, ebit, interest, pretax, tax, netIncome, distributions };
+    const is = { revenue, memberRevenue, otherRevenue, members, pricePerMember: price, cos, grossProfit: revenue - cos, opex, fourWall: revenue - cos - opex, ga, otherNet, dep, ebit, interest, pretax, tax, netIncome, distributions };
 
     const b = {
       cash: spont("cashPct", revenue, prev),
@@ -221,7 +240,7 @@ export function runForecast(core, a, opts = {}) {
       efnNew: efnCum - prevEfn,
       efnCum,
       fcf: fcf(prev, b, is, t, capex),
-      growth: g,
+      growth: prevRev ? revenue / prevRev - 1 : 0,
     });
     prev = b;
     prevRev = revenue;
@@ -230,7 +249,7 @@ export function runForecast(core, a, opts = {}) {
   // Actual (historical) years for comparison; the current year's cash flow is derived from PY -> CY.
   const actualIs = (k) => {
     const c = core.is[k];
-    return { ...c, grossProfit: c.revenue - c.cos, fourWall: c.revenue - c.cos - c.opex, pretax: c.ebit - c.interest };
+    return { ...c, memberRevenue: hasMembers(c) ? c.memberRev : 0, otherRevenue: c.revenue - (hasMembers(c) ? c.memberRev : 0), grossProfit: c.revenue - c.cos, fourWall: c.revenue - c.cos - c.opex, pretax: c.ebit - c.interest };
   };
   const pyBs = { ...core.bs.py, efnDebt: 0, efnEquity: 0 };
   const cyBs = { ...core.bs.cy, efnDebt: 0, efnEquity: 0 };
@@ -244,7 +263,7 @@ export function runForecast(core, a, opts = {}) {
     { label: fy.cy ? `FY${fy.cy}` : "Current year", is: cyIs, bs: cyBs, cf: cyCf, fcf: fcf(pyBs, cyBs, cyIs, t, cyCf.capex) },
   ];
 
-  return { years, growth: g, plug, taxRate: t, taxFromWacc: !typed("taxRate") && Number.isFinite(opts.taxRate), held, actual, forecast: out, issues, notes, defaults: d };
+  return { years, growth: out.length ? out[0].growth : 0, plug, taxRate: t, taxFromWacc: !typed("taxRate") && Number.isFinite(opts.taxRate), held, actual, forecast: out, issues, notes, defaults: d };
 }
 
 export { coreFigures };

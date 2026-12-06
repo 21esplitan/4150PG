@@ -4,24 +4,12 @@
 // and working capital into headline measures, a plain-English verdict and
 // quantified, rules-based recommendations. Every number shows how it was calculated.
 
-import { coreFigures } from "./statements.js";
+import { coreFigures, membershipRevenue } from "./statements.js";
+export { membershipRevenue };
 import { nowc } from "./forecast.js";
 
 const div = (a, b) => (b ? a / b : null);
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
-
-// Revenue from unlimited / membership products: every account line (not a "Total -" line) whose
-// name mentions "unlimited", e.g. 41012 Monthly Unlimited, 42001 Annual Unlimited.
-export function membershipRevenue(data) {
-  const out = { py: 0, cy: 0, lines: [] };
-  for (const l of data.is) {
-    if (!/^\d+\s*-\s*.*unlimited/i.test(l.label) || /^total/i.test(l.label) || !l.hasNumber) continue;
-    out.py += l.values.py ?? 0;
-    out.cy += l.values.cy ?? 0;
-    out.lines.push(l.label);
-  }
-  return out;
-}
 
 // Prior-year and current-year monthly series, aligned by month (Oct..Sep).
 export function monthlySeries(data) {

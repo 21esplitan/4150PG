@@ -4,7 +4,7 @@
 import { computeWacc, defaultAssumptions, exampleAssumptions, fillFromWorkbook } from "./wacc.js";
 import { esc, fmtNum, fmtPct, fmtUsd, kpi } from "./format.js";
 
-const STORE_KEY = "cleancar.wacc.assumptions.v1";
+const STORE_KEY = "cleancar.wacc.assumptions.v2";
 
 
 function load() {
@@ -252,7 +252,7 @@ export function mountWacc(root) {
       workbookChecks = [];
     }
     if (action === "reset") {
-      if (!confirm("Replace your WACC inputs with the sourced market defaults (Dec 2026)? Site tax rate and cost of debt will be blank.")) return;
+      if (!confirm("Replace your WACC inputs with the sourced market defaults (Dec 2026)? Site tax rate (0%) and cost of debt (8.76%) are the team defaults.")) return;
       a = defaultAssumptions();
       workbookChecks = [];
     }
