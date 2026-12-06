@@ -3,7 +3,7 @@
 // in the page and never passes through here, and nothing is sent anywhere.
 //
 // Bump VERSION whenever app files change so users get the update.
-const VERSION = "cleancar-v12";
+const VERSION = "cleancar-v13";
 const FILES = [
   "./",
   "index.html",
@@ -25,6 +25,12 @@ const FILES = [
   "js/summary-ui.js",
   "js/company.js",
   "js/company-ui.js",
+  "fonts/newsreader-latin-600-normal.woff2",
+  "fonts/newsreader-latin-700-normal.woff2",
+  "fonts/ibm-plex-sans-latin-400-normal.woff2",
+  "fonts/ibm-plex-sans-latin-500-normal.woff2",
+  "fonts/ibm-plex-sans-latin-600-normal.woff2",
+  "fonts/ibm-plex-sans-latin-700-normal.woff2",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/icon-maskable-512.png",

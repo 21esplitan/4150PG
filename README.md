@@ -152,6 +152,7 @@ app/
   manifest.webmanifest  PWA manifest (name, icons, standalone display)
   sw.js                 Service worker: caches the app's own files for install/offline. Never sees the workbook.
   icons/                App icons (192, 512, maskable)
+  fonts/                Newsreader and IBM Plex Sans (SIL Open Font License) for the Fresh Foam look; served from this repo, nothing loads from outside
   css/styles.css
   js/
     main.js                 Reads the uploaded workbook, passes data to each section, registers the service worker
