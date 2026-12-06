@@ -122,7 +122,7 @@ export function mountSummary(root) {
         <h2>Overview</h2>
         <p class="hint">Where this site stands and what to do about it</p>
       </div>
-      <div class="section-actions"><button class="secondary" data-action="theme" aria-pressed="false">Try the fresh foam look</button><button class="secondary print-btn" data-action="print">Print one page</button></div>
+      <div class="section-actions"><button class="secondary" data-action="theme" aria-pressed="false">Fresh Foam</button><button class="secondary print-btn" data-action="print">Print one page</button></div>
     </div>
     <div id="sum-body"><div class="card empty-state">
       <h3>Choose the site workbook to begin</h3>

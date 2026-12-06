@@ -18,7 +18,7 @@ export function applyTheme(t = currentTheme()) {
   const color = t === "foam" ? "#0a8fb0" : "#1b2430";
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", color);
   document.querySelectorAll("[data-action=theme]").forEach((b) => {
-    b.textContent = t === "foam" ? "Switch to classic look" : "Try the fresh foam look";
+    b.textContent = t === "foam" ? "Classic" : "Fresh Foam";
     b.setAttribute("aria-pressed", t === "foam" ? "true" : "false");
   });
 }
