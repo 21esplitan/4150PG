@@ -14,7 +14,7 @@ export function currentTheme() {
 }
 
 export function applyTheme(t = currentTheme()) {
-  document.body.classList.toggle("theme-foam", t === "foam");
+  document.documentElement.classList.toggle("theme-foam", t === "foam");
   const color = t === "foam" ? "#0a8fb0" : "#1b2430";
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", color);
   document.querySelectorAll("[data-action=theme]").forEach((b) => {
