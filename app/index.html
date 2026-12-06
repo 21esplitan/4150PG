@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Privacy guard: no outside scripts, and connect-src 'none' blocks every fetch/XHR/WebSocket from this page,
        so the browser itself prevents the workbook data from being sent anywhere. -->
   <meta http-equiv="Content-Security-Policy"
@@ -29,21 +29,31 @@
       </div>
     </div>
     <nav class="tabs" role="tablist" aria-label="Dashboard sections">
-      <a href="#summary" role="tab" data-tab="section-summary">Overview</a>
-      <a href="#compare" role="tab" data-tab="section-compare">Site vs. Company</a>
-      <a href="#forecast" role="tab" data-tab="section-forecast">Cash &amp; Funding</a>
-      <a href="#wacc" role="tab" data-tab="section-wacc">Cost of Capital</a>
-      <a href="#working-capital" role="tab" data-tab="section-working-capital">Working Capital</a>
+      <a href="#summary" role="tab" data-tab="section-summary"><span class="long">Overview</span><span class="short">Overview</span></a>
+      <a href="#compare" role="tab" data-tab="section-compare"><span class="long">Site vs. Company</span><span class="short">Compare</span></a>
+      <a href="#forecast" role="tab" data-tab="section-forecast"><span class="long">Cash &amp; Funding</span><span class="short">Cash</span></a>
+      <a href="#wacc" role="tab" data-tab="section-wacc"><span class="long">Cost of Capital</span><span class="short">Capital</span></a>
+      <a href="#working-capital" role="tab" data-tab="section-working-capital"><span class="long">Working Capital</span><span class="short">Working</span></a>
     </nav>
   </header>
 
   <main>
     <input type="file" id="file" class="visually-hidden" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
     <section class="upload card" id="drop-zone">
-      <label class="file-button" for="file">Choose the site workbook (.xlsx)</label>
-      <span>or drag it here.</span>
-      <p class="privacy">🔒 Your file is processed only in this browser. It is never uploaded, stored, or sent to any server or AI service.</p>
-      <p id="file-status" class="status"></p>
+      <div class="drop-main">
+        <svg class="drop-art" viewBox="0 0 64 80" width="56" height="70" aria-hidden="true"><path d="M32 4C32 4 8 34 8 52a24 24 0 0 0 48 0C56 34 32 4 32 4z" fill="currentColor"/><path d="M20 54a12 12 0 0 0 10 12" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" opacity=".7"/></svg>
+        <h2>Drop your CleanCar workbook here</h2>
+        <p class="hint">An Excel file (.xlsx) with the site's income statement, balance sheet and monthly car counts. You can also drag it onto this box.</p>
+        <label class="file-button" for="file">Choose the site workbook (.xlsx)</label>
+        <p class="privacy">🔒 Your file is processed only in this browser. It is never uploaded, stored, or sent to any server or AI service.</p>
+        <p id="file-status" class="status"></p>
+      </div>
+      <ul class="gets" aria-label="What you will get">
+        <li><b>Overview</b><span>The headline, four key measures and the top actions, worth what each</span></li>
+        <li><b>Cash &amp; Funding</b><span>A three-year forecast and how much outside money the site needs</span></li>
+        <li><b>Cost of Capital</b><span>The return the site must earn (WACC), with sources</span></li>
+        <li><b>Working Capital</b><span>Days of cash tied up, against Mister Car Wash</span></li>
+      </ul>
     </section>
 
     <section class="dash-section" id="section-summary" role="tabpanel"></section>

@@ -3,6 +3,7 @@
 import { buildSummary } from "./summary.js";
 import { esc, fmtPct, fmtUsd, fmtShort } from "./format.js";
 import { dumbbell } from "./company-ui.js";
+import { toggleTheme, applyTheme } from "./theme.js";
 
 const STATUS = {
   good: { icon: "▲", text: "Strong" },
@@ -121,7 +122,7 @@ export function mountSummary(root) {
         <h2>Overview</h2>
         <p class="hint">Where this site stands and what to do about it</p>
       </div>
-      <div class="section-actions"><button class="secondary" data-action="print">Print one page</button></div>
+      <div class="section-actions"><button class="secondary" data-action="theme" aria-pressed="false">Try the fresh foam look</button><button class="secondary print-btn" data-action="print">Print one page</button></div>
     </div>
     <div id="sum-body"><div class="card empty-state">
       <h3>Choose the site workbook to begin</h3>
@@ -248,7 +249,11 @@ export function mountSummary(root) {
   document.addEventListener("cleancar:forecast", (e) => { ctx.forecast = e.detail.result; render(); });
   document.addEventListener("cleancar:wc", (e) => { ctx.wc = e.detail.result; render(); });
   document.addEventListener("cleancar:compare", (e) => { ctx.compare = e.detail.result; render(); });
-  root.addEventListener("click", (e) => { if (e.target.dataset.action === "print") window.print(); });
+  root.addEventListener("click", (e) => {
+    if (e.target.dataset.action === "print") window.print();
+    if (e.target.dataset.action === "theme") toggleTheme();
+  });
+  applyTheme(); // label the look button
 
   return {
     setData(d) { data = d; render(); },

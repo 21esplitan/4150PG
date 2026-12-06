@@ -8,6 +8,9 @@ import { mountForecast } from "./forecast-ui.js";
 import { mountWorkingCapital } from "./working-capital-ui.js";
 import { mountSummary } from "./summary-ui.js";
 import { mountCompare } from "./company-ui.js";
+import { applyTheme } from "./theme.js";
+
+applyTheme();
 
 const fileInput = document.getElementById("file");
 const status = document.getElementById("file-status");
