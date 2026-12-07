@@ -146,7 +146,7 @@ export function mountCompare(root) {
         <label>Site year <select data-opt="siteKey">${yearOpt("py")}${yearOpt("cy")}</select></label>
         <label>Company year <select data-opt="coYear">${r.coYears.map((y) => `<option${y === r.coYear ? " selected" : ""}>${y}</option>`).join("")}</select></label>
         <label>Locations open all year <input data-opt="locations" type="number" min="1" step="1" value="${esc(opts.locations ?? r.locations)}"></label>
-        <p class="hint">${esc(r.periodNote)}${r.overlap < 12 ? " Ratios are compared, so the offset matters less than it would for dollars." : ""} Count only locations open the whole company year; sites that opened during the year pull the per-location average down.</p>
+        <details class="rec-more"><summary>Details</summary><p class="hint">${esc(r.periodNote)}${r.overlap < 12 ? " Ratios are compared, so the offset matters less than it would for dollars." : ""} Count only locations open the whole company year; sites that opened during the year pull the per-location average down.</p></details>
       </div>
 
       <div class="card verdict"><p>${r.verdict.map(esc).join(" ")}</p></div>
