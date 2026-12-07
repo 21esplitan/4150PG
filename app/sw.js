@@ -3,7 +3,7 @@
 // in the page and never passes through here, and nothing is sent anywhere.
 //
 // Bump VERSION whenever app files change so users get the update.
-const VERSION = "cleancar-v20";
+const VERSION = "cleancar-v21";
 const FILES = [
   "./",
   "index.html",
