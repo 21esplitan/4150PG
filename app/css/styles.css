@@ -443,9 +443,6 @@ html.theme-foam h1 { margin-top: 6px; line-height: 1.15; }
 .wc-gap { margin-bottom: 16px; }
 .wc-gap svg { max-width: 760px; margin: 0 auto; }
 .wc-gap .row-name { fill: var(--ink); font-size: 13px; font-weight: 700; }
-.wc-gap .gap-bar.bad { fill: var(--err); opacity: .2; }
-.wc-gap .gap-bar.good { fill: var(--ok); opacity: .2; }
-.wc-gap .gap-bar.flag { fill: var(--muted); opacity: .12; }
 .wc-gap .bench-tick { stroke: #e0662a; stroke-width: 4; stroke-linecap: round; }
 .wc-gap .bench-label { fill: #b84a14; font-size: 11px; font-weight: 600; }
 .wc-gap .site-dot { fill: var(--brand); stroke: var(--card); stroke-width: 2; }

@@ -3,7 +3,7 @@
 // in the page and never passes through here, and nothing is sent anywhere.
 //
 // Bump VERSION whenever app files change so users get the update.
-const VERSION = "cleancar-v14";
+const VERSION = "cleancar-v15";
 const FILES = [
   "./",
   "index.html",
@@ -37,7 +37,7 @@ const FILES = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => Promise.all(FILES.map((f) => c.add(new Request(f, { cache: "reload" }))))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -53,7 +53,8 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(req)
+    // "no-cache" makes the browser check with the server first, so new CSS and JS always arrive together.
+    fetch(req, { cache: "no-cache" })
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();

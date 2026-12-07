@@ -22,29 +22,29 @@ function gapChart(r, cy) {
   const hi = Math.max(step * 2, Math.ceil(hiRaw / step) * step);
   const X = (v) => m.l + (v / hi) * (W - m.l - m.r);
   const ticks = []; for (let v = 0; v <= hi; v += step) ticks.push(v);
-  const grid = ticks.map((v) => `<line class="grid" x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${m.t}" y2="${H - 24}"/><text class="tick" x="${X(v).toFixed(1)}" y="${H - 8}" text-anchor="middle">${v}</text>`).join("");
+  const grid = ticks.map((v) => `<line class="grid" stroke="#e1e6ed" x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${m.t}" y2="${H - 24}"/><text class="tick" fill="#5d6b7c" font-size="11" x="${X(v).toFixed(1)}" y="${H - 8}" text-anchor="middle">${v}</text>`).join("");
   const body = rows.map((x, i) => {
     const y = m.t + i * rowH + 34, worse = x.g.worse, cls = x.flag ? "flag" : worse ? "bad" : "good";
     const a = X(Math.min(x.site, x.bench)), w = Math.max(3, Math.abs(X(x.site) - X(x.bench)));
     const dotAnchor = X(x.site) > W - 60 ? "end" : "middle";
-    return `<text class="row-name" x="${m.l - 10}" y="${y + 5}" text-anchor="end">${x.label}</text>
-      <rect class="gap-bar ${cls}" x="${a.toFixed(1)}" y="${y - 9}" width="${w.toFixed(1)}" height="18" rx="9"/>
-      <line class="bench-tick" x1="${X(x.bench).toFixed(1)}" x2="${X(x.bench).toFixed(1)}" y1="${y - 17}" y2="${y + 17}"/>
-      <text class="bench-label" x="${X(x.bench).toFixed(1)}" y="${y - 22}" text-anchor="middle">Benchmark ${esc(fmtDays(x.bench))}</text>
-      <circle class="site-dot${x.flag ? " flag" : ""}" cx="${X(x.site).toFixed(1)}" cy="${y}" r="9"><title>${esc(x.label)} ${esc(fmtDays(x.site))} days vs benchmark ${esc(fmtDays(x.bench))}</title></circle>
-      <text class="site-label${x.flag ? " flag" : ""}" x="${(X(x.site) + (dotAnchor === "end" ? 12 : 0)).toFixed(1)}" y="${y + 30}" text-anchor="${dotAnchor}">${esc(fmtDays(x.site))}${x.flag ? " (data issue)" : ""}</text>`;
+    return `<text class="row-name" fill="#1b2430" font-size="13" font-weight="700" x="${m.l - 10}" y="${y + 5}" text-anchor="end">${x.label}</text>
+      <rect class="gap-bar ${cls}" fill="${x.flag ? "#5d6b7c" : worse ? "#b3261e" : "#1d7a46"}" fill-opacity="${x.flag ? .12 : .2}" x="${a.toFixed(1)}" y="${y - 9}" width="${w.toFixed(1)}" height="18" rx="9"/>
+      <line class="bench-tick" stroke="#e0662a" stroke-width="4" stroke-linecap="round" x1="${X(x.bench).toFixed(1)}" x2="${X(x.bench).toFixed(1)}" y1="${y - 17}" y2="${y + 17}"/>
+      <text class="bench-label" fill="#b84a14" font-size="11" font-weight="600" x="${X(x.bench).toFixed(1)}" y="${y - 22}" text-anchor="middle">Benchmark ${esc(fmtDays(x.bench))}</text>
+      <circle class="site-dot${x.flag ? " flag" : ""}" fill="${x.flag ? "#ffffff" : "#0f5ea8"}" stroke="${x.flag ? "#5d6b7c" : "#ffffff"}" stroke-width="2.5"${x.flag ? ' stroke-dasharray="3 2"' : ""} cx="${X(x.site).toFixed(1)}" cy="${y}" r="9"><title>${esc(x.label)} ${esc(fmtDays(x.site))} days vs benchmark ${esc(fmtDays(x.bench))}</title></circle>
+      <text class="site-label${x.flag ? " flag" : ""}" fill="${x.flag ? "#5d6b7c" : "#1b2430"}" font-size="11" font-weight="600" x="${(X(x.site) + (dotAnchor === "end" ? 12 : 0)).toFixed(1)}" y="${y + 30}" text-anchor="${dotAnchor}">${esc(fmtDays(x.site))}${x.flag ? " (data issue)" : ""}</text>`;
   }).join("");
   const list = rows.map((x) => x.flag
-    ? `<li class="flag"><b>${x.label}</b><span>Check the payables data</span><span>would be ${esc(fmtUsd(x.g.cash))} if payables were normal</span></li>`
-    : `<li class="${x.g.worse ? "bad" : "good"}"><b>${x.label}</b><span>${esc(fmtDays(Math.abs(x.g.days)))} days ${x.g.worse ? "worse" : "better"}</span><span>${esc(fmtUsd(Math.abs(x.g.cash)))} ${x.g.worse ? "tied up" : "freed already"}</span></li>`).join("");
+    ? `<li class="flag"><b>${x.label}</b> <span>Check the payables data</span> <span>would be ${esc(fmtUsd(x.g.cash))} if payables were normal</span></li>`
+    : `<li class="${x.g.worse ? "bad" : "good"}"><b>${x.label}</b> <span>${esc(fmtDays(Math.abs(x.g.days)))} days ${x.g.worse ? "worse" : "better"}</span> <span>${esc(fmtUsd(Math.abs(x.g.cash)))} ${x.g.worse ? "tied up" : "freed already"}</span></li>`).join("");
   const costNote = r.k !== null ? `, costing ${esc(fmtUsd(r.releasable * r.k))} a year at ${esc(fmtPct(r.k))}` : "";
   return `
     <figure class="chart wc-gap">
       <figcaption><span class="chart-title">Where ${esc(cy)} stands against the benchmark (days)</span>
-        <span class="legend"><span><i class="dot"></i>Site</span><span><i class="tick-key"></i>Benchmark</span>${rows.some((x) => x.flag) ? `<span><i class="dot flag"></i>Data issue</span>` : ""}</span>
+        <span class="legend"><span><i class="dot"></i>Site</span> <span><i class="tick-key"></i>Benchmark</span>${rows.some((x) => x.flag) ? `<span><i class="dot flag"></i>Data issue</span>` : ""}</span>
       </figcaption>
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Site receivable, inventory and payable days against the benchmark">${grid}${body}</svg>
-      <ul class="wc-gap-rows">${list}</ul>
+      <svg viewBox="0 0 ${W} ${H}" style="display:block;width:100%;max-width:760px;height:auto;margin:0 auto" role="img" aria-label="Site receivable, inventory and payable days against the benchmark">${grid}${body}</svg>
+      <ul class="wc-gap-rows" style="list-style:none;margin:6px 0 0;padding:0">${list}</ul>
       <p class="wc-gap-total"><b>${esc(fmtUsd(r.releasable))}</b> of cash is tied up above the benchmark${costNote}.${r.dpoUntrusted && r.releasableDpo > 0 ? ` Fixing payables could add up to ${esc(fmtUsd(r.releasableDpo))} more.` : ""}</p>
     </figure>`;
 }
