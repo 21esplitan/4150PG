@@ -183,7 +183,7 @@ export function mountCompare(root) {
 
       <div class="grid-2">
         <div class="card">
-          <h3>Common categories (dollars)</h3>
+          <h3>Common categories ($)</h3>
           <table class="fin metrics">
             <thead><tr><th></th><th>This site<div class="foot">FY${r.siteYear}</div></th><th>Company<div class="foot">${r.coYear}</div></th></tr></thead>
             <tbody>
@@ -195,7 +195,7 @@ export function mountCompare(root) {
               <tr><th>Total assets</th><td>${fmtUsd(r.site.ta)}</td><td>${fmtUsd(r.companyBS.ta ?? null)}</td></tr>
             </tbody>
           </table>
-          <p class="hint">Company overhead (G&amp;A) = ${r.corporateLines.length ? esc(r.corporateLines.join(", ")) : "no corporate lines found"}.</p>
+          <details class="rec-more"><summary>Company Overhead (G&amp;A) Details</summary><p class="hint">Company overhead (G&amp;A) = ${r.corporateLines.length ? esc(r.corporateLines.join(", ")) : "no corporate lines found"}.</p></details>
         </div>
         <div class="card">
           <h3>How the two files were matched</h3>
