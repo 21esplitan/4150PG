@@ -56,9 +56,10 @@ export function forecastDefaults(core, opts = {}) {
   return {
     years: "3",
     // Members default to the car-count growth (the workbook's member growth is much faster and not a safe
-    // forecast; it is shown next to the input for reference). Price follows last year's change.
+    // forecast; it is shown next to the input for reference). Price grows 7% a year, a team judgment: last
+    // year's change (33% in the dummy file) is not a safe forecast, and 7% is above inflation but plausible.
     memberGrowth: p2(carGrowth),
-    memberPriceGrowth: p2(pm && pmPrev ? pm / pmPrev - 1 : 0),
+    memberPriceGrowth: "7",
     // Other revenue (single washes, fleet, other) grows by a fixed dollar amount each year, not a percent.
     otherRevAdd: hasMem ? "100000" : String(Math.round(c.revenue - p.revenue)),
     cosPct: p2(div(c.cos, c.revenue)),
