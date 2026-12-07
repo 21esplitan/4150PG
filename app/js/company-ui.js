@@ -152,7 +152,7 @@ export function mountCompare(root) {
         <details class="rec-more"><summary>Details</summary><p class="hint">${esc(r.periodNote)}${r.overlap < 12 ? " Ratios are compared, so the offset matters less than it would for dollars." : ""} Count only locations open the whole company year; sites that opened during the year pull the per-location average down.</p></details>
       </div>
 
-      <div class="card verdict"><p>${r.verdict.map(esc).join(" ")}</p></div>
+      <div class="card verdict"><p>${r.verdict.map(boldFigures).join(" ")}</p></div>
 
       <div class="kpis">
         <div class="kpi"><div class="kpi-label">Site revenue</div><div class="kpi-value">${fmtShort(r.site.revenue)}</div><div class="kpi-sub">FY${r.siteYear}</div></div>
@@ -219,3 +219,9 @@ export function mountCompare(root) {
     setData(data) { site = data; draw(); },
   };
 }
+
+// Escapes the text, then bolds the key figures: dollar amounts ($1,070,700, $187K), percentages (44.2%),
+// multiples (0.26×) and the location count (30 locations).
+const boldFigures = (text) => esc(text).replace(
+  /-?\$\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\$\d[\d.]*[KMB]|-?\d[\d,]*(?:\.\d+)?[%×]|\d[\d,]* locations/g,
+  (m) => `<strong>${m}</strong>`);
