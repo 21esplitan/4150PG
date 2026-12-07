@@ -438,3 +438,33 @@ html.theme-foam .kpi-label, html.theme-foam .eyebrow, html.theme-foam .badge, ht
 html.theme-foam .foot, html.theme-foam .unit, html.theme-foam .legend, html.theme-foam .tick,
 html.theme-foam table.fin thead th, html.theme-foam table.figures thead th { font-weight: 500; }  /* small labels: IBM Plex Sans 500 */
 html.theme-foam h1 { margin-top: 6px; line-height: 1.15; }
+
+/* Working capital: gap-to-benchmark chart */
+.wc-gap { margin-bottom: 16px; }
+.wc-gap svg { max-width: 760px; margin: 0 auto; }
+.wc-gap .row-name { fill: var(--ink); font-size: 13px; font-weight: 700; }
+.wc-gap .gap-bar.bad { fill: var(--err); opacity: .2; }
+.wc-gap .gap-bar.good { fill: var(--ok); opacity: .2; }
+.wc-gap .gap-bar.flag { fill: var(--muted); opacity: .12; }
+.wc-gap .bench-tick { stroke: #e0662a; stroke-width: 4; stroke-linecap: round; }
+.wc-gap .bench-label { fill: #b84a14; font-size: 11px; font-weight: 600; }
+.wc-gap .site-dot { fill: var(--brand); stroke: var(--card); stroke-width: 2; }
+.wc-gap .site-dot.flag { fill: var(--card); stroke: var(--muted); stroke-width: 2.5; stroke-dasharray: 3 2; }
+.wc-gap .site-label { fill: var(--ink); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.wc-gap .site-label.flag { fill: var(--muted); }
+.wc-gap .legend i.dot { width: 11px; height: 11px; border-radius: 50%; background: var(--brand); }
+.wc-gap .legend i.dot.flag { background: var(--card); border: 2px dashed var(--muted); }
+.wc-gap .legend i.tick-key { width: 4px; height: 13px; background: #e0662a; }
+.wc-gap-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.wc-gap-rows li { display: grid; grid-template-columns: 44px 1fr 1fr; gap: 8px; align-items: baseline; font-size: 13px; padding: 6px 0; border-top: 1px solid var(--line); }
+.wc-gap-rows li span:first-of-type { font-weight: 700; }
+.wc-gap-rows li.bad span:first-of-type { color: var(--err); }
+.wc-gap-rows li.good span:first-of-type { color: var(--ok); }
+.wc-gap-rows li.flag span:first-of-type { color: var(--muted); }
+.wc-gap-rows li span:last-child { color: var(--muted); }
+.wc-gap-total { margin: 8px 0 0; font-size: 14px; }
+@media (max-width: 700px) { .wc-gap-rows li { grid-template-columns: 40px 1fr; } .wc-gap-rows li span:last-child { grid-column: 2; } }
+@media (max-width: 700px) {
+  .wc-gap .row-name { font-size: 18px; }
+  .wc-gap .bench-label, .wc-gap .site-label, .wc-gap .tick { font-size: 15px; }
+}

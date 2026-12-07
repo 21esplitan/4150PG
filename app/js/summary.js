@@ -133,7 +133,7 @@ export function buildSummary(data, ctx = {}) {
     },
     {
       key: "ccc", label: "Cash conversion cycle", value: wc ? wc.cy.ccc : null, fmt: "days",
-      sub: wc && wc.bench.ccc !== null ? `Benchmark ${wc.benchName}: ${wc.bench.ccc.toFixed(1)} days` : "See the Working Capital tab",
+      sub: wc && wc.bench.ccc !== null ? `Benchmark: ${wc.bench.ccc.toFixed(1)} days` : "See the Working Capital tab",
       status: !wc || wc.cy.ccc === null || wc.bench.ccc === null ? "na" : wc.cy.ccc <= wc.bench.ccc ? "good" : wc.cy.ccc <= wc.bench.ccc + 30 ? "watch" : "concern",
       why: "Days between paying for supplies and collecting from customers. Lower is better; car washes are often negative because customers pay up front.",
     },
@@ -271,7 +271,7 @@ export function buildSummary(data, ctx = {}) {
     recs.push({
       kind: "cash", title: "Release cash tied up in working capital",
       impact: wc.releasable, impactLabel: "one-time cash" + (wc.k !== null ? `, worth ${usd(wc.releasable * wc.k)}/yr` : ""),
-      detail: `Matching ${wc.benchName} on receivable, inventory and payable days frees cash. The biggest gap is ${biggestGap(wc)}.`,
+      detail: `Matching the benchmark on receivable, inventory and payable days frees cash. The biggest gap is ${biggestGap(wc)}.`,
       how: "Days above the benchmark × daily revenue or cost (see the Working Capital tab).",
     });
   }

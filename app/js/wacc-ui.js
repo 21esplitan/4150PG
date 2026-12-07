@@ -205,7 +205,6 @@ export function mountWacc(root) {
     <div class="section-head">
       <div>
         <h2>Cost of Capital</h2>
-        <p class="hint">The return the site must earn to satisfy its lenders and owners (WACC)</p>
       </div>
       <div class="section-actions">
         <button class="secondary" data-action="workbook" disabled title="Upload the site workbook first">Fill from workbook</button>

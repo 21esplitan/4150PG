@@ -27,14 +27,16 @@ export function wcDefaults() {
     includeCC: false,          // count credit cards payable as trade payables
     k: "",                     // cost of capital %, blank = use the WACC from the Cost of Capital tab
     kSource: "",
-    // Benchmark: Mister Car Wash, FY2024 column of MCW Financials and Ratios.xlsx (FY2025 cost of revenue is
-    // missing). Revenue 994.73, cost of revenue 290.71, AR 0.79, inventory 5.73, AP 30.02 ($ millions).
+    // Benchmark: terms-based targets (the team's handoff): card settlement in about a day, a month of
+    // supplies on hand, and net-30 supplier terms. For reference, Mister Car Wash FY2024 (MCW Financials and
+    // Ratios.xlsx: revenue 994.73, cost of revenue 290.71, AR 0.79, inventory 5.73, AP 30.02, $ millions)
+    // runs DSO 0.3, DIO 7.2, DPO 37.7.
     bench: {
-      name: "Mister Car Wash (MCW), FY2024",
-      dso: (0.79 / (994.73 / DAYS)).toFixed(1),
-      dio: (5.73 / (290.71 / DAYS)).toFixed(1),
-      dpo: (30.02 / (290.71 / DAYS)).toFixed(1),
-      source: "MCW Financials and Ratios.xlsx, FY2024 column (FY2025 cost of revenue is blank): revenue $994.73M, cost of revenue $290.71M, receivables $0.79M, inventory $5.73M, accounts payable $30.02M.",
+      name: "Benchmark",
+      dso: "1",
+      dio: "25",
+      dpo: "30",
+      source: "Terms-based targets: card payments settle in about 1 day (DSO 1), about 25 days of supplies on hand (DIO 25), and standard net-30 supplier terms (DPO 30). Not published industry data. Mister Car Wash FY2024 (MCW Financials and Ratios.xlsx) is the best-in-class reference at DSO 0.3, DIO 7.2, DPO 37.7.",
     },
     credit: {
       baseSales: "",           // blank = fleet revenue from the workbook
@@ -104,7 +106,10 @@ export function analyzeWorkingCapital(core, a, waccFromSection1 = null) {
     dio: gap(cy.dio, bench.dio, dailyCost, true),
     dpo: gap(cy.dpo, bench.dpo, dailyCost, false),
   };
-  const releasable = ["dso", "dio", "dpo"].reduce((s, x) => s + (gaps[x] && gaps[x].cash > 0 ? gaps[x].cash : 0), 0);
+  // A negative payables balance gives a meaningless DPO of 0, so its gap is left out of the total.
+  const dpoUntrusted = cy.payablesNegative;
+  const releasable = ["dso", "dio", "dpo"].reduce((s, x) => s + (x === "dpo" && dpoUntrusted ? 0 : gaps[x] && gaps[x].cash > 0 ? gaps[x].cash : 0), 0);
+  const releasableDpo = gaps.dpo && gaps.dpo.cash > 0 ? gaps.dpo.cash : 0;
 
   // Credit-policy change.
   const c = opts.credit;
@@ -130,7 +135,7 @@ export function analyzeWorkingCapital(core, a, waccFromSection1 = null) {
     credit = { cur, neu, v, contribution, dCarry, dBad: neu.bad - cur.bad, dDiscount: neu.discount - cur.discount, dAR: neu.ar - cur.ar, net, material };
   }
 
-  return { py, cy, bench, benchName: opts.bench.name, gaps, releasable, k, kSource, credit, opts, issues, warnings };
+  return { py, cy, bench, benchName: opts.bench.name, gaps, releasable, releasableDpo, dpoUntrusted, k, kSource, credit, opts, issues, warnings };
 }
 
 export { coreFigures };
