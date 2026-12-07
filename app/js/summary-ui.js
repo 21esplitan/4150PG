@@ -120,7 +120,6 @@ export function mountSummary(root) {
     <div class="section-head">
       <div>
         <h2>Overview</h2>
-        <p class="hint">Where this site stands and what to do about it</p>
       </div>
       <div class="section-actions"><button class="secondary" data-action="theme" aria-pressed="false">Fresh Foam</button><button class="secondary print-btn" data-action="print">Print one page</button></div>
     </div>
