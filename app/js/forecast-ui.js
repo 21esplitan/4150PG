@@ -2,6 +2,7 @@
 // workbook figures are never saved or sent anywhere.
 
 import { coreFigures, forecastDefaults, historicalRatios, runForecast, CAPEX_SOURCE } from "./forecast.js";
+import { compareChart, loadSelection, saveSelection, toggleLine, presetSelection } from "./compare-chart.js";
 import { esc, fmtAcct, fmtPct, fmtShort, fmtUsd, kpi, store } from "./format.js";
 
 const STORE = store("cleancar.forecast.assumptions.v2", () => ({}));
@@ -12,7 +13,7 @@ const GROUPS = [
     ["years", "Years to forecast", "yrs", "1 to 5"],
     ["memberGrowth", "Unlimited member growth", "%/yr", "default = car-count growth; members grew faster last year"],
     ["memberPriceGrowth", "Price per member growth", "%/yr", "revenue per member per month"],
-    ["otherRevGrowth", "Other revenue growth", "%/yr", "single washes, fleet and other; default flat"],
+    ["otherRevAdd", "Other revenue added each year", "$/yr", "single washes, fleet and other; grows by this dollar amount every year"],
   ]],
   ["Income statement (% of revenue unless noted)", [
     ["cosPct", "Cost of sales", "%", ""],
@@ -109,6 +110,7 @@ export function mountForecast(root) {
     const ref = (k) => {
       if (k === "otherNet") return fmtUsd(core.is.cy.otherNet);
       if (k === "repayment") return fmtUsd(h.repayment);
+      if (k === "otherRevAdd") return h.otherRevAdd === null || h.otherRevAdd === undefined ? "" : fmtUsd(h.otherRevAdd);
       if (k === "years" || h[k] === undefined || h[k] === null) return "";
       return fmtPct(h[k]);
     };
@@ -160,6 +162,8 @@ export function mountForecast(root) {
       </div>`;
   }
 
+  let cmpSel = loadSelection();
+
   function renderResults() {
     const box = root.querySelector("#fc-results");
     if (!core) return;
@@ -188,6 +192,7 @@ export function mountForecast(root) {
         ${kpi(`${esc(yr(f1))} free cash flow`, fmtShort(f1.fcf.fcf), "after capital spending and working capital")}
       </div>
       ${fundingChart(r)}
+      ${compareChart(r, cmpSel)}
       <p class="checks">
         <span class="${balances ? "pass" : "fail"}">${balances ? "✓" : "✗"} Balance sheets balance</span>
         <span class="${allTie ? "pass" : "fail"}">${allTie ? "✓" : "✗"} Cash flow statement ties to the change in cash</span>
@@ -282,7 +287,20 @@ export function mountForecast(root) {
     STORE.save(a);
     renderResults();
   });
+  root.addEventListener("change", (e) => {
+    const k = e.target.dataset.cmp;
+    if (!k) return;
+    cmpSel = toggleLine(cmpSel, k, e.target.checked);
+    saveSelection(cmpSel);
+    renderResults();
+  });
   root.addEventListener("click", (e) => {
+    if (e.target.dataset.cmpPreset || e.target.dataset.cmpClear) {
+      cmpSel = e.target.dataset.cmpPreset ? presetSelection() : [];
+      saveSelection(cmpSel);
+      renderResults();
+      return;
+    }
     if (e.target.dataset.action !== "reset") return;
     if (!confirm("Reset every forecast assumption to the ratios in the uploaded workbook?")) return;
     a = {};

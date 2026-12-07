@@ -469,9 +469,6 @@ html.theme-foam h1 { margin-top: 6px; line-height: 1.15; }
 .wc-gap { margin-bottom: 16px; }
 .wc-gap svg { max-width: 760px; margin: 0 auto; }
 .wc-gap .row-name { fill: var(--ink); font-size: 13px; font-weight: 700; }
-.wc-gap .gap-bar.bad { fill: var(--err); opacity: .2; }
-.wc-gap .gap-bar.good { fill: var(--ok); opacity: .2; }
-.wc-gap .gap-bar.flag { fill: var(--muted); opacity: .12; }
 .wc-gap .bench-tick { stroke: #e0662a; stroke-width: 4; stroke-linecap: round; }
 .wc-gap .bench-label { fill: #b84a14; font-size: 11px; font-weight: 600; }
 .wc-gap .site-dot { fill: var(--brand); stroke: var(--card); stroke-width: 2; }
@@ -493,4 +490,29 @@ html.theme-foam h1 { margin-top: 6px; line-height: 1.15; }
 @media (max-width: 700px) {
   .wc-gap .row-name { font-size: 18px; }
   .wc-gap .bench-label, .wc-gap .site-label, .wc-gap .tick { font-size: 15px; }
+}
+
+/* Cash & Funding: Comparison chart */
+.cmp-chart { margin-bottom: 16px; }
+.cmp-presets { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
+.cmp-presets button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+.cmp-layout { display: grid; grid-template-columns: 230px 1fr; gap: 18px; }
+.cmp-pick h4 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.cmp-pick h4:first-child { margin-top: 0; }
+.cmp-pick label { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; cursor: pointer; }
+.cmp-pick label.off { opacity: .45; cursor: not-allowed; }
+.cmp-pick .sw { width: 11px; height: 11px; border-radius: 3px; border: 1px solid #c9d3df; flex: none; }
+.cmp-plot svg { max-width: 760px; }
+.cmp-empty { padding: 60px 0; text-align: center; color: var(--muted); font-size: 14px; }
+.cmp-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+@media (max-width: 760px) { .cmp-layout { grid-template-columns: 1fr; } .cmp-pick { columns: 2; } }
+@media print { .cmp-pick, .cmp-presets { display: none; } .cmp-layout { grid-template-columns: 1fr; } }
+.cmp-chart .c0 { background: #0f5ea8; border-color: #0f5ea8; }
+.cmp-chart .c1 { background: #e0662a; border-color: #e0662a; }
+.cmp-chart .c2 { background: #1d7a46; border-color: #1d7a46; }
+.cmp-chart .legend i { width: 16px; height: 3px; }
+.cmp-plot svg { display: block; width: 100%; height: auto; }
+@media (max-width: 760px) {
+  .cmp-plot { order: -1; }
+  .cmp-plot svg text { font-size: 20px; }
 }

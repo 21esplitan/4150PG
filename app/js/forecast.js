@@ -4,8 +4,9 @@
 //
 // Method (percent-of-sales, as in Brigham & Ehrhardt):
 //   Revenue        = unlimited members x price per member per month x 12  +  other revenue (single washes etc.)
-//                    members, price and other revenue each grow at their own rate; with no member data in the
-//                    workbook, all revenue is treated as "other revenue"
+//                    members and price each grow at their own rate; other revenue grows by a fixed dollar amount
+//                    each year ($100,000 by default); with no member data in the workbook, all revenue is
+//                    treated as "other revenue"
 //   Operating costs (cost of sales, operating expenses, G&A) = % of revenue
 //   Depreciation   = rate x beginning gross PP&E;  Interest = rate x beginning debt (incl. prior EFN debt),
 //                    so there is no circular reference
@@ -58,7 +59,8 @@ export function forecastDefaults(core, opts = {}) {
     // forecast; it is shown next to the input for reference). Price follows last year's change.
     memberGrowth: p2(carGrowth),
     memberPriceGrowth: p2(pm && pmPrev ? pm / pmPrev - 1 : 0),
-    otherRevGrowth: p2(hasMem ? 0 : revGrowth),
+    // Other revenue (single washes, fleet, other) grows by a fixed dollar amount each year, not a percent.
+    otherRevAdd: hasMem ? "100000" : String(Math.round(c.revenue - p.revenue)),
     cosPct: p2(div(c.cos, c.revenue)),
     opexPct: p2(div(c.opex, c.revenue)),
     gaPct: p2(div(c.ga, c.revenue)),
@@ -100,7 +102,7 @@ export function historicalRatios(core) {
   out.cy.memberGrowth = hasMembers(p) && hasMembers(c) ? c.passes / p.passes - 1 : null;
   out.cy.memberPriceGrowth = memberPrice(p) && memberPrice(c) ? memberPrice(c) / memberPrice(p) - 1 : null;
   const otherRev = (x) => x.revenue - (hasMembers(x) ? x.memberRev : 0);
-  out.cy.otherRevGrowth = otherRev(p) > 0 ? otherRev(c) / otherRev(p) - 1 : null;
+  out.cy.otherRevAdd = otherRev(c) - otherRev(p);
   out.cy.depRate = div(c.dep, core.bs.py.grossPPE);
   out.cy.capex = core.bs.cy.netPPE - core.bs.py.netPPE + c.dep; // net of disposals
   out.cy.capexPct = div(out.cy.capex, c.revenue);
@@ -160,7 +162,7 @@ export function runForecast(core, a, opts = {}) {
   const issues = [];
 
   const years = Math.min(5, Math.max(1, Math.round(num(val("years")) ?? 3)));
-  const gMembers = P("memberGrowth"), gPrice = P("memberPriceGrowth"), gOther = P("otherRevGrowth");
+  const gMembers = P("memberGrowth"), gPrice = P("memberPriceGrowth"), otherAdd = num(val("otherRevAdd")) ?? 0;
   const t = P("taxRate");
   const payout = P("payout");
   const repayment = num(val("repayment")) ?? 0;
@@ -183,7 +185,7 @@ export function runForecast(core, a, opts = {}) {
   if (!withMembers) notes.push("No unlimited-member revenue or member count was found in the workbook, so all revenue grows at the \"other revenue\" rate.");
 
   for (let i = 1; i <= years; i++) {
-    members *= 1 + gMembers; price *= 1 + gPrice; otherRevenue *= 1 + gOther;
+    members *= 1 + gMembers; price *= 1 + gPrice; otherRevenue += otherAdd;
     const memberRevenue = members * price * 12;
     const revenue = memberRevenue + otherRevenue;
     const cos = P("cosPct") * revenue, opex = P("opexPct") * revenue, ga = P("gaPct") * revenue;

@@ -69,7 +69,7 @@ Each owner documents their process (inputs, workbook cells/tabs used, formulas, 
 - [x] Site tax rate 0% (pass-through) and market-yield cost of debt, because the implied rate is too low for a site with weak interest coverage; explain both in the memo
 
 #### 2. Three-statement forecast
-- [x] Forecast **income statement** (percent of sales; revenue = unlimited members × price per member per month × 12, plus other revenue such as single washes; members, price and other revenue each have their own growth rate)
+- [x] Forecast **income statement** (percent of sales; revenue = unlimited members × price per member per month × 12, plus other revenue such as single washes; members and price each have their own growth rate; other revenue grows by a fixed dollar amount each year, $100,000 by default)
 - [x] Forecast **balance sheet** with an **external funds needed (EFN)** plug (new debt or owner funding)
 - [x] **Cash flow statement** derived from the forecast (indirect method; checked against the change in cash)
 - [x] **Free cash flow**
