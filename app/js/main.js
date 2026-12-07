@@ -37,7 +37,8 @@ async function handleFile(file) {
     sections.forEach((s) => s.setData(data));
     status.className = "status ok";
     status.textContent = "Loaded: " + data.title + " (" + file.name + "). Data stays in this browser tab.";
-    $("site-title").textContent = data.title;
+    // "CleanCar #12 Location" -> "CleanCar - Location" in the header.
+    $("site-title").textContent = data.title.replace(/^(CleanCar)\s*#\s*\d+\s*[-–]?\s*/i, "$1 - ");
     $("replace-file").hidden = false;
     $("replace-file").title = "Loaded " + file.name + ". Data stays in this browser tab.";
     document.body.classList.add("loaded");
