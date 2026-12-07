@@ -150,33 +150,33 @@ export function buildSummary(data, ctx = {}) {
 
   const chg = (a, b) => (isNum(a) && isNum(b) && b !== 0 ? a / b - 1 : null);
   const working = [], notWorking = [];
-  if (opsUp) working.push(`Store-level margin up from ${pct(m.py.fourWallMargin)} to ${pct(m.cy.fourWallMargin)} (${usdS(m.py.fourWall)} → ${usdS(m.cy.fourWall)}).`);
-  if (m.py.ebitda < 0 && m.cy.ebitda > 0) working.push(`Cash earnings (EBITDA) turned positive: ${usdS(m.py.ebitda)} → ${usdS(m.cy.ebitda)}.`);
+  if (opsUp) working.push(`4-wall EBITDA margin up from ${pct(m.py.fourWallMargin)} to ${pct(m.cy.fourWallMargin)} (${usdS(m.py.fourWall)} → ${usdS(m.cy.fourWall)}).`);
+  if (m.py.ebitda < 0 && m.cy.ebitda > 0) working.push(`EBITDA turned positive: ${usdS(m.py.ebitda)} → ${usdS(m.cy.ebitda)}.`);
   const lpc = chg(m.cy.laborPerCar, m.py.laborPerCar), carsChg = chg(m.cy.cars, m.py.cars);
-  if (lpc !== null && lpc < -0.03) working.push(`Labor per car down ${pctAbs(lpc)} (${usd2(m.py.laborPerCar)} → ${usd2(m.cy.laborPerCar)})${carsChg !== null && carsChg > 0 ? ` while cars rose ${pctAbs(carsChg)}` : ""}.`);
+  if (lpc !== null && lpc < -0.03) working.push(`Labor cost per car down ${pctAbs(lpc)} (${usd2(m.py.laborPerCar)} → ${usd2(m.cy.laborPerCar)})${carsChg !== null && carsChg > 0 ? ` while car count rose ${pctAbs(carsChg)}` : ""}.`);
   const passChg = chg(m.cy.passes, m.py.passes);
   if (passChg !== null && passChg > 0.05) working.push(`Average unlimited members up ${pctAbs(passChg)} (${num(m.py.passes)} → ${num(m.cy.passes)}).`);
-  if (co.memberShare && co.memberShare.status !== "concern") working.push(`Membership is ${pct(m.cy.memberShare)} of revenue, ${co.memberShare.status === "good" ? "ahead of" : "level with"} the company (${pct(co.memberShare.company)}).`);
-  else if (!co.memberShare && trend(m.cy.memberShare, m.py.memberShare) === "good") working.push(`Membership share of revenue up from ${pct(m.py.memberShare)} to ${pct(m.cy.memberShare)}.`);
-  if (carsChg !== null && carsChg > 0.02) working.push(`Cars washed up ${pctAbs(carsChg)} to ${num(m.cy.cars)}.`);
-  if (co.chemPct && co.chemPct.status === "good") working.push(`Chemicals & supplies ${pct(co.chemPct.site)} of revenue vs ${pct(co.chemPct.company)} company-wide.`);
-  if (co.gaPct && co.gaPct.site < co.gaPct.company - 0.005) working.push(`Allocated overhead ${pct(co.gaPct.site)} of revenue vs ${pct(co.gaPct.company)} company-wide: the site isn't overcharged.`);
+  if (co.memberShare && co.memberShare.status !== "concern") working.push(`Membership revenue mix of ${pct(m.cy.memberShare)}, ${co.memberShare.status === "good" ? "ahead of" : "level with"} the company (${pct(co.memberShare.company)}).`);
+  else if (!co.memberShare && trend(m.cy.memberShare, m.py.memberShare) === "good") working.push(`Membership revenue mix up from ${pct(m.py.memberShare)} to ${pct(m.cy.memberShare)}.`);
+  if (carsChg !== null && carsChg > 0.02) working.push(`Car count up ${pctAbs(carsChg)} to ${num(m.cy.cars)}.`);
+  if (co.chemPct && co.chemPct.status === "good") working.push(`Supplies cost ratio ${pct(co.chemPct.site)} vs. ${pct(co.chemPct.company)} company-wide.`);
+  if (co.gaPct && co.gaPct.site < co.gaPct.company - 0.005) working.push(`G&A expense ratio ${pct(co.gaPct.site)} vs. ${pct(co.gaPct.company)} company-wide: the overhead allocation isn't above the company's.`);
 
   if (debtBound) {
     const intChg = chg(m.cy.interest, m.py.interest);
-    notWorking.push(`Cash earnings cover only ${m.cy.coverage.toFixed(2)}× the ${usdS(m.cy.interest)} of interest on ${usdS(m.cy.debt)} of debt the company assigns to the site${intChg !== null && intChg > 0.25 ? ` (interest up ${pctAbs(intChg)})` : ""}.`);
+    notWorking.push(`Interest coverage ratio of only ${m.cy.coverage.toFixed(2)}× (${usdS(m.cy.ebitda)} EBITDA / ${usdS(m.cy.interest)} interest expense) on ${usdS(m.cy.debt)} of allocated debt${intChg !== null && intChg > 0.25 ? ` (interest expense up ${pctAbs(intChg)})` : ""}.`);
   }
   if (m.cy.netIncome < 0) notWorking.push(`Net loss of ${usdS(-m.cy.netIncome)}${m.cy.cars ? ` (${usd2(-m.cy.netIncome / m.cy.cars)} a car)` : ""}${m.py.netIncome < 0 && m.cy.netIncome < m.py.netIncome ? `, up from ${usdS(-m.py.netIncome)} in ${L.py}` : ""}.`);
-  if (roic !== null && wacc !== null && roic < wacc) notWorking.push(`Return on capital ${pct(roic)} vs a ${pct(wacc)} cost of capital: it falls ${usdS(-economicProfit)} a year short of what investors require.`);
-  if (co.fourWallMargin && co.fourWallMargin.status === "concern") notWorking.push(`Store-level margin ${pct(co.fourWallMargin.site)} vs ${pct(co.fourWallMargin.company)} company-wide, worth ${usdS(co.fourWallMargin.worth)} a year.`);
-  for (const [k, what] of [["laborPct", "Labor"], ["opexPct", "Site operating costs"], ["chemPct", "Chemicals & supplies"]]) {
+  if (roic !== null && wacc !== null && roic < wacc) notWorking.push(`ROIC ${pct(roic)} vs. ${pct(wacc)} WACC: economic profit of ${usdS(economicProfit)} a year.`);
+  if (co.fourWallMargin && co.fourWallMargin.status === "concern") notWorking.push(`4-wall EBITDA margin ${pct(co.fourWallMargin.site)} vs. ${pct(co.fourWallMargin.company)} company-wide, worth ${usdS(co.fourWallMargin.worth)} a year.`);
+  for (const [k, what] of [["laborPct", "Labor cost ratio"], ["opexPct", "Operating expense ratio"], ["chemPct", "Supplies cost ratio"]]) {
     const v = co[k];
-    if (v && v.status === "concern" && v.worth > 0) notWorking.push(`${what} ${pct(v.site)} of revenue vs ${pct(v.company)} company-wide (${usdS(v.worth)} a year).`);
+    if (v && v.status === "concern" && v.worth > 0) notWorking.push(`${what} ${pct(v.site)} vs. ${pct(v.company)} company-wide (${usdS(v.worth)} a year).`);
   }
-  if (co.memberShare && co.memberShare.status === "concern") notWorking.push(`Membership is ${pct(m.cy.memberShare)} of revenue vs ${pct(co.memberShare.company)} company-wide.`);
+  if (co.memberShare && co.memberShare.status === "concern") notWorking.push(`Membership revenue mix ${pct(m.cy.memberShare)} vs. ${pct(co.memberShare.company)} company-wide.`);
   const rpc = chg(m.cy.revPerCar, m.py.revPerCar), revChg = chg(m.cy.revenue, m.py.revenue);
-  if (rpc !== null && Math.abs(rpc) < 0.02 && revChg !== null && revChg > 0.02) notWorking.push(`Revenue per car barely moved (${usd2(m.py.revPerCar)} → ${usd2(m.cy.revPerCar)}): growth came from more cars, not price.`);
-  if (f1 && f1.efnNew > 0) notWorking.push(`Needs about ${usdS(f1.efnNew)} of outside funding in ${f1.label} on the current forecast.`);
+  if (rpc !== null && Math.abs(rpc) < 0.02 && revChg !== null && revChg > 0.02) notWorking.push(`Revenue per car flat (${usd2(m.py.revPerCar)} → ${usd2(m.cy.revPerCar)}): growth came from volume, not price.`);
+  if (f1 && f1.efnNew > 0) notWorking.push(`External financing needed (EFN) of about ${usdS(f1.efnNew)} in ${f1.label} on the current forecast.`);
 
   // ---------- Verdict (full paragraph, for the memo) ----------
   const verdict = [];
@@ -202,8 +202,8 @@ export function buildSummary(data, ctx = {}) {
     recs.push({
       kind: "urgent", urgent: m.cy.coverage < 1, title: "Fix the debt load before anything else",
       impact: perPoint, impactLabel: "a year per 1-point lower interest rate",
-      card: { title: "Fix the debt load", unit: "/yr per 1-pt rate cut", line: `Earnings cover only ${m.cy.coverage.toFixed(2)}× the interest.` },
-      summary: `Cash earnings cover only ${m.cy.coverage.toFixed(2)}× the interest, so the site can't carry this debt as it stands.`,
+      card: { title: "Fix the debt load", unit: "/yr per 1-pt rate cut", line: `Interest coverage ratio of only ${m.cy.coverage.toFixed(2)}×.` },
+      summary: `Interest coverage ratio of only ${m.cy.coverage.toFixed(2)}×, so the site can't carry this debt as it stands.`,
       detail: `EBITDA of ${usdS(m.cy.ebitda)} covers only ${m.cy.coverage.toFixed(2)}× the ${usdS(m.cy.interest)} of interest. Ask head office how the ${usdS(m.cy.debt)} assigned to this site was set and at what rate; refinance, reprice or pay it down.`,
       how: `${usd(m.cy.debt)} debt × 1% = ${usd(perPoint)}.`,
     });
