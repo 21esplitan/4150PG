@@ -98,20 +98,20 @@ export function buildSummary(data, ctx = {}) {
   const trend = (cur, prev, tol = 0.01) => (cur === null || prev === null ? "na" : cur > prev + tol ? "good" : cur < prev - tol ? "concern" : "watch");
   const kpis = [
     {
-      key: "fourWall", label: "Store-level margin", value: m.cy.fourWallMargin, fmt: "pct",
+      key: "fourWall", label: "4-wall EBITDA margin", value: m.cy.fourWallMargin, fmt: "pct",
       sub: co.fourWallMargin ? `Company ${pct(co.fourWallMargin.company)} · ${L.py} ${pct(m.py.fourWallMargin)}` : `${L.py}: ${pct(m.py.fourWallMargin)}`,
       status: co.fourWallMargin ? co.fourWallMargin.status : trend(m.cy.fourWallMargin, m.py.fourWallMargin),
       why: "Revenue less cost of sales and site operating costs, before allocated overhead, interest and depreciation." +
         (co.fourWallMargin ? " Color compares the site with the whole company." : " Color compares it with last year; load the company file to compare with the company."),
     },
     {
-      key: "coverage", label: "Cash earnings ÷ interest", value: m.cy.coverage, fmt: "x",
-      sub: `EBITDA ${usdS(m.cy.ebitda)} vs interest ${usdS(m.cy.interest)}`,
+      key: "coverage", label: "Interest coverage ratio", value: m.cy.coverage, fmt: "x",
+      sub: `EBITDA ${usdS(m.cy.ebitda)} / interest expense ${usdS(m.cy.interest)}`,
       status: m.cy.coverage === null ? "na" : m.cy.coverage >= 2 ? "good" : m.cy.coverage >= 1 ? "watch" : "concern",
       why: "EBITDA ÷ interest on the debt the company assigns to the site. Below 1× the site can't pay its interest from its own earnings; lenders usually want 2× or more.",
     },
     {
-      key: "members", label: "Membership share of revenue", value: m.cy.memberShare, fmt: "pct",
+      key: "members", label: "Membership revenue mix", value: m.cy.memberShare, fmt: "pct",
       sub: co.memberShare ? `Company ${pct(co.memberShare.company)} · ${num(m.cy.passes)} avg members` : `${L.py}: ${pct(m.py.memberShare)}`,
       status: !mem.lines.length ? "na" : co.memberShare ? co.memberShare.status : trend(m.cy.memberShare, m.py.memberShare),
       why: "Unlimited-wash plans are recurring, prepaid revenue: the main value driver for express car washes.",
@@ -126,7 +126,7 @@ export function buildSummary(data, ctx = {}) {
   // Secondary measures, shown in the details.
   const more = [
     {
-      key: "roic", label: "Return on capital vs WACC", value: roic, fmt: "pct",
+      key: "roic", label: "ROIC vs. WACC", value: roic, fmt: "pct",
       sub: wacc !== null ? `WACC ${pct(wacc)} · economic profit ${usdS(economicProfit)}` : "Complete the Cost of Capital tab to compare",
       status: roic === null ? "na" : wacc === null ? "watch" : roic >= wacc ? "good" : "concern",
       why: "After-tax operating profit ÷ average invested capital. A site creates value only when this beats its cost of capital.",
@@ -188,7 +188,7 @@ export function buildSummary(data, ctx = {}) {
     : `It earns ${pct(roic)} on its capital, below its ${pct(wacc)} cost of capital, so on current results it does not cover the return investors require (${usd(economicProfit)} a year).`);
   if (f1 && f1.efnNew > 0) verdict.push(`On the current forecast it will need about ${usd(f1.efnNew)} of outside funding in ${f1.label}.`);
   if (co.fourWallMargin) {
-    const behind = ["laborPct", "chemPct", "opexPct", "memberShare"].filter((k) => co[k] && co[k].status === "concern").map((k) => co[k].label.replace(/ ÷ revenue$/, "").toLowerCase());
+    const behind = ["laborPct", "chemPct", "opexPct", "memberShare"].filter((k) => co[k] && co[k].status === "concern").map((k) => ({ laborPct: "labor", chemPct: "chemicals & supplies", opexPct: "site operating costs", memberShare: "membership revenue" })[k]);
     verdict.push(`Against the company as a whole (site ${L.cy} vs. calendar ${cmp.coYear}), its 4-wall margin is ${pct(co.fourWallMargin.site)} vs. ${pct(co.fourWallMargin.company)}` +
       (behind.length ? `, held back by ${behind.join(", ")}.` : "."));
   }

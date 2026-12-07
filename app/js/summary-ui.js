@@ -160,7 +160,7 @@ export function mountSummary(root) {
     ], (v) => (v >= 1000 ? (v / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(Math.round(v)))) : "";
     const coChart = vs.length ? dumbbell(vs, {
       keys: ["fourWallMargin", "laborPct", "opexPct", "chemPct", "memberShare"], compact: true,
-      names: { fourWallMargin: "Store margin", laborPct: "Labor", opexPct: "Site op. costs", chemPct: "Chemicals", memberShare: "Membership" },
+      names: { fourWallMargin: "4-wall margin", laborPct: "Labor ratio", opexPct: "OpEx ratio", chemPct: "Supplies ratio", memberShare: "Membership mix" },
       title: `${s.labels.cy} vs. company ${s.compare.coYear}, % of revenue`, note: "",
     }) : "";
 
