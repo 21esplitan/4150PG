@@ -174,9 +174,9 @@ export function mountSummary(root) {
 
       <div class="grid-2 flags">
         <div class="card flag good"><h3>What's working</h3>
-          ${s.flags.working.length ? `<ul>${s.flags.working.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="hint">Nothing stands out yet.</p>`}</div>
+          ${s.flags.working.length ? `<ul>${s.flags.working.map((x) => `<li>${money(x)}</li>`).join("")}</ul>` : `<p class="hint">Nothing stands out yet.</p>`}</div>
         <div class="card flag bad"><h3>What needs attention</h3>
-          ${s.flags.notWorking.length ? `<ul>${s.flags.notWorking.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="hint">No red flags on the current figures.</p>`}</div>
+          ${s.flags.notWorking.length ? `<ul>${s.flags.notWorking.map((x) => `<li>${money(x)}</li>`).join("")}</ul>` : `<p class="hint">No red flags on the current figures.</p>`}</div>
       </div>
 
       <div class="grid-2">
@@ -184,13 +184,13 @@ export function mountSummary(root) {
           <h3>Top actions <span class="hint">ranked by profit a year</span></h3>
           ${top.length ? `<ol class="actions">${top.map((r) => `
             <li title="${esc(r.how)}"><div class="rec-head"><strong>${esc(r.title)}</strong><span class="rec-impact">+${fmtShort(r.impact)}<small>/yr</small></span></div>
-            <p>${esc(r.detail)}</p></li>`).join("")}</ol>` : `<p class="hint">No actions yet: complete the other tabs.</p>`}
+            <p>${money(r.detail)}</p></li>`).join("")}</ol>` : `<p class="hint">No actions yet: complete the other tabs.</p>`}
         </div>
         <div class="card">
           <h3>Debt &amp; funding</h3>
           ${urgent.length || cash.length ? `<ul class="funding">${[...urgent, ...cash].map((r) => `
             <li title="${esc(r.how)}"><div class="rec-head"><strong>${r.urgent ? '<span class="badge concern">Urgent</span> ' : ""}${esc(r.title)}</strong><span class="rec-impact">${fmtShort(r.impact)} <small>${esc(r.impactLabel)}</small></span></div>
-            <p>${esc(r.detail)}</p></li>`).join("")}</ul>` : `<p class="hint">No funding issues on the current forecast.</p>`}
+            <p>${money(r.detail)}</p></li>`).join("")}</ul>` : `<p class="hint">No funding issues on the current forecast.</p>`}
         </div>
       </div>
 
@@ -261,3 +261,10 @@ export function mountSummary(root) {
 
 const num = (x) => (Number.isFinite(x) ? Math.round(x).toLocaleString() : "—");
 const usd2 = (x) => (Number.isFinite(x) ? (x < 0 ? "-$" : "$") + Math.abs(x).toFixed(2) : "—");
+
+// Escapes the text, then bolds the key figures so an executive can scan them: dollar amounts ($96K, $9.73M,
+// ($306K)), percentages (24.7%, -3.6%), multiples (0.26×) and member counts (1,561 → 2,109; 211 more members).
+// Per-car amounts like $6.12 stay plain.
+const money = (text) => esc(text).replace(
+  /(?<![$\d.,])\d[\d,]* → \d[\d,]*(?![\d.%×])|(?<![$\d.,])\d[\d,]*(?= more members)|\(\$\d[\d,.]*[KMB]\)|-?\$\d[\d,.]*[KMB]|-?\d[\d,]*(?:\.\d+)?[%×]/g,
+  (m) => `<strong>${m}</strong>`);
