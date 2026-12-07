@@ -164,7 +164,7 @@ export function buildSummary(data, ctx = {}) {
 
   if (debtBound) {
     const intChg = chg(m.cy.interest, m.py.interest);
-    notWorking.push(`Interest coverage ratio of only ${m.cy.coverage.toFixed(2)}× (${usdS(m.cy.ebitda)} EBITDA / ${usdS(m.cy.interest)} interest expense) on ${usdS(m.cy.debt)} of allocated debt${intChg !== null && intChg > 0.25 ? ` (interest expense up ${pctAbs(intChg)})` : ""}.`);
+    notWorking.push(`Interest coverage ratio of only ${m.cy.coverage.toFixed(2)}× on ${usdS(m.cy.debt)} of allocated debt${intChg !== null && intChg > 0.25 ? ` (interest expense up ${pctAbs(intChg)})` : ""}.`);
   }
   if (m.cy.netIncome < 0) notWorking.push(`Net loss of ${usdS(-m.cy.netIncome)}${m.cy.cars ? ` (${usd2(-m.cy.netIncome / m.cy.cars)} a car)` : ""}${m.py.netIncome < 0 && m.cy.netIncome < m.py.netIncome ? `, up from ${usdS(-m.py.netIncome)} in ${L.py}` : ""}.`);
   if (roic !== null && wacc !== null && roic < wacc) notWorking.push(`ROIC ${pct(roic)} vs. ${pct(wacc)} WACC: economic profit of ${usdS(economicProfit)} a year.`);
