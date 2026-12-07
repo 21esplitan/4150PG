@@ -26,6 +26,7 @@ function setPath(obj, path, value) {
 }
 
 export function mountWacc(root) {
+  let buildOpen = false; // "How the WACC is built" panel, kept open across re-renders
   let a = load();
   let data = null;
   let workbookChecks = [];
@@ -148,17 +149,20 @@ export function mountWacc(root) {
       ${unsourced.length ? `<div class="notice">Needs a source before it goes in the memo: ${unsourced.map(esc).join(", ")}.</div>` : ""}
       ${workbookChecks.length ? `<div class="notice warn"><strong>Filled from the workbook. Check before the memo:</strong><ul>${workbookChecks.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>` : ""}
 
-      <div class="kpis">
-        ${kpi("Site WACC", fmtPct(r.wacc), "This site (private, pure-play)")}
+      <div class="kpis wacc-row">
+        <div class="kpi wacc-main">
+          <div class="kpi-label">Site WACC</div>
+          <div class="kpi-value">${fmtPct(r.wacc)}</div>
+          <div class="kpi-sub">This site (private, pure-play)</div>
+          <button class="wacc-toggle" data-action="wacc-build" aria-expanded="${buildOpen}" aria-controls="wacc-steps">How the WACC is built</button>
+        </div>
         ${kpi("Cost of equity", fmtPct(r.re), `Relevered β ${fmtNum(r.betaL, 3)}`)}
         ${kpi("After-tax cost of debt", fmtPct(r.rdAfterTax), `Pre-tax ${fmtPct(r.rd)}`)}
         ${kpi("Weights", r.wd === null ? "—" : `${fmtPct(r.wd, 1)} / ${fmtPct(r.we, 1)}`, "Debt / Equity")}
         ${r.publicResult && Number.isFinite(r.publicResult.wacc) ? kpi(`${esc(r.publicResult.ticker)} WACC`, fmtPct(r.publicResult.wacc), "Public company, market values") : ""}
       </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <h3>How the site WACC is built</h3>
+      <div class="card wacc-steps" id="wacc-steps"${buildOpen ? "" : " hidden"}>
+        <h3>How the site WACC is built</h3>
           <ol class="steps">
             <li><strong>Unlever comparable betas (Hamada).</strong> β<sub>U</sub> = β<sub>L</sub> ÷ [1 + (1 − t)·D/E] for ${r.used.length} compan${r.used.length === 1 ? "y" : "ies"}. ${r.avgMethod[0].toUpperCase() + r.avgMethod.slice(1)} β<sub>U</sub> = <b>${fmtNum(r.betaU, 3)}</b>.</li>
             <li><strong>Target capital structure.</strong> ${esc(r.structureNote || "—")}: D/E = <b>${fmtNum(r.de, 3)}</b> → D/V = <b>${fmtPct(r.wd, 1)}</b>, E/V = <b>${fmtPct(r.we, 1)}</b>.</li>
@@ -168,7 +172,7 @@ export function mountWacc(root) {
             <li><strong>WACC.</strong> ${fmtPct(r.wd, 1)} × ${fmtPct(r.rdAfterTax)} + ${fmtPct(r.we, 1)} × ${fmtPct(r.re)} = <b>${fmtPct(r.wacc)}</b>.</li>
           </ol>
           ${r.publicResult ? `<p class="hint">${esc(r.publicResult.name)}: r<sub>E</sub> = ${fmtPct(r.inputs.rf)} + ${fmtNum(r.publicResult.beta, 2)} × ${fmtPct(r.inputs.mrp)} = ${fmtPct(r.publicResult.re)}; D/V ${fmtPct(r.publicResult.wd, 1)}; r<sub>D</sub> ${fmtPct(r.publicResult.rd)}; tax ${fmtPct(r.publicResult.tax, 1)} → WACC ${fmtPct(r.publicResult.wacc)}.</p>` : ""}
-        </div>
+      </div>
 
         <div class="card">
           <h3>From the workbook</h3>
@@ -197,7 +201,6 @@ export function mountWacc(root) {
           <p class="hint">Income tax is about $0: the site's entities are pass-through LLCs. Explain your tax-rate choice in the memo.</p>
           ` : `<p class="hint">Upload the site workbook to pull interest, debt and equity figures.</p>`}
         </div>
-      </div>
     `;
   }
 
@@ -235,6 +238,12 @@ export function mountWacc(root) {
   root.addEventListener("click", (e) => {
     const action = e.target.dataset.action;
     if (!action) return;
+    if (action === "wacc-build") {
+      buildOpen = !buildOpen;
+      e.target.setAttribute("aria-expanded", String(buildOpen));
+      root.querySelector("#wacc-steps").hidden = !buildOpen;
+      return;
+    }
     if (action === "add-comp") a.comps.push({ name: "", ticker: "", beta: "", equity: "", debt: "", tax: "", include: true, source: "" });
     if (action === "remove-comp") a.comps.splice(Number(e.target.dataset.index), 1);
     if (action === "workbook") {

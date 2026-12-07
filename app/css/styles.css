@@ -274,6 +274,14 @@ body.loaded #drop-zone { display: none; }
 .rec-more[open] > summary::before { content: "▾"; }
 .rec-more > summary:hover { text-decoration: underline; }
 .rec-more > p { padding-left: 14px; }
+.kpis.wacc-row { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.wacc-row .kpi-value { white-space: nowrap; font-size: clamp(20px, 2.4vw, 28px); }
+@media (max-width: 700px) { .kpis.wacc-row { grid-auto-flow: row; grid-template-columns: 1fr 1fr; } }
+.wacc-toggle { margin-top: 6px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--brand); display: inline-flex; gap: 4px; }
+.wacc-toggle::before { content: "▸"; }
+.wacc-toggle[aria-expanded="true"]::before { content: "▾"; }
+.wacc-toggle:hover { text-decoration: underline; }
+.wacc-steps .steps { margin: 8px 0 4px; }
 .rec-impact small { margin-left: 2px; }
 h3 .hint { font-weight: 400; margin-left: 6px; }
 
