@@ -13,7 +13,8 @@ const GROUPS = [
     ["years", "Years to forecast", "yrs", "1 to 5"],
     ["memberGrowth", "Unlimited member growth", "%/yr", "default = car-count growth; members grew faster last year"],
     ["memberPriceGrowth", "Price per member growth", "%/yr", "revenue per member per month"],
-    ["otherRevAdd", "Other revenue added each year", "$/yr", "single washes, fleet and other; grows by this dollar amount every year"],
+    ["singleWashGrowth", "Single wash revenue growth", "%/yr", "default flat; members are absorbing single washes"],
+    ["otherRevAdd", "Fleet, prepaid & other revenue added each year", "$/yr", "grows by this dollar amount every year"],
   ]],
   ["Income statement (% of revenue unless noted)", [
     ["cosPct", "Cost of sales", "%", ""],
@@ -201,7 +202,8 @@ export function mountForecast(root) {
       ${table("Income statement", cols, [
         ["Revenue", isc("revenue"), "strong"],
         ["&nbsp;&nbsp;Unlimited member revenue (members × price × 12)", isc("memberRevenue")],
-        ["&nbsp;&nbsp;Other revenue (single washes, fleet, other)", isc("otherRevenue")],
+        ["&nbsp;&nbsp;Single washes", isc("singleRevenue")],
+        ["&nbsp;&nbsp;Fleet, prepaid &amp; other revenue", isc("fleetOtherRevenue")],
         ["Cost of sales", isc("cos")],
         ["Gross profit", isc("grossProfit"), "sub"],
         ["Operating expenses", isc("opex")],

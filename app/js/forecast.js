@@ -6,7 +6,9 @@
 //   Revenue        = unlimited members x price per member per month x 12  +  other revenue (single washes etc.)
 //                    members and price each grow at their own rate; other revenue grows by a fixed dollar amount
 //                    each year ($100,000 by default); with no member data in the workbook, all revenue is
-//                    treated as "other revenue"
+//                    treated as "other revenue". Other revenue is split in two: single washes (a percent growth rate,
+//                    flat by default because members are absorbing them) and fleet, prepaid and other (a fixed dollar
+//                    amount added each year)
 //   Operating costs (cost of sales, operating expenses, G&A) = % of revenue
 //   Depreciation   = rate x beginning gross PP&E;  Interest = rate x beginning debt (incl. prior EFN debt),
 //                    so there is no circular reference
@@ -56,10 +58,12 @@ export function forecastDefaults(core, opts = {}) {
   return {
     years: "3",
     // Members default to the car-count growth (the workbook's member growth is much faster and not a safe
-    // forecast; it is shown next to the input for reference). Price follows last year's change.
+    // forecast; it is shown next to the input for reference). Price grows 7% a year, a team judgment: last
+    // year's change (33% in the dummy file) is not a safe forecast, and 7% is above inflation but plausible.
     memberGrowth: p2(carGrowth),
-    memberPriceGrowth: p2(pm && pmPrev ? pm / pmPrev - 1 : 0),
-    // Other revenue (single washes, fleet, other) grows by a fixed dollar amount each year, not a percent.
+    memberPriceGrowth: "7",
+    // Single washes are held flat (members are absorbing them); fleet, prepaid and other revenue grows by a fixed dollar amount.
+    singleWashGrowth: "0",
     otherRevAdd: hasMem ? "100000" : String(Math.round(c.revenue - p.revenue)),
     cosPct: p2(div(c.cos, c.revenue)),
     opexPct: p2(div(c.opex, c.revenue)),
@@ -102,7 +106,9 @@ export function historicalRatios(core) {
   out.cy.memberGrowth = hasMembers(p) && hasMembers(c) ? c.passes / p.passes - 1 : null;
   out.cy.memberPriceGrowth = memberPrice(p) && memberPrice(c) ? memberPrice(c) / memberPrice(p) - 1 : null;
   const otherRev = (x) => x.revenue - (hasMembers(x) ? x.memberRev : 0);
-  out.cy.otherRevAdd = otherRev(c) - otherRev(p);
+  const fleetOther = (x) => otherRev(x) - (x.singleRev || 0);
+  out.cy.otherRevAdd = fleetOther(c) - fleetOther(p);
+  out.cy.singleWashGrowth = p.singleRev > 0 && c.singleRev !== undefined ? c.singleRev / p.singleRev - 1 : null;
   out.cy.depRate = div(c.dep, core.bs.py.grossPPE);
   out.cy.capex = core.bs.cy.netPPE - core.bs.py.netPPE + c.dep; // net of disposals
   out.cy.capexPct = div(out.cy.capex, c.revenue);
@@ -162,7 +168,7 @@ export function runForecast(core, a, opts = {}) {
   const issues = [];
 
   const years = Math.min(5, Math.max(1, Math.round(num(val("years")) ?? 3)));
-  const gMembers = P("memberGrowth"), gPrice = P("memberPriceGrowth"), otherAdd = num(val("otherRevAdd")) ?? 0;
+  const gMembers = P("memberGrowth"), gPrice = P("memberPriceGrowth"), otherAdd = num(val("otherRevAdd")) ?? 0, gSingle = P("singleWashGrowth");
   const t = P("taxRate");
   const payout = P("payout");
   const repayment = num(val("repayment")) ?? 0;
@@ -181,11 +187,14 @@ export function runForecast(core, a, opts = {}) {
   const cyIn = core.is.cy, withMembers = hasMembers(cyIn);
   let members = withMembers ? cyIn.passes : 0;
   let price = withMembers ? memberPrice(cyIn) : 0;
-  let otherRevenue = cyIn.revenue - (withMembers ? cyIn.memberRev : 0);
+  const otherBase = cyIn.revenue - (withMembers ? cyIn.memberRev : 0);
+  let singleRevenue = Math.min(Math.max(0, cyIn.singleRev || 0), Math.max(0, otherBase));
+  let fleetOtherRevenue = otherBase - singleRevenue;
   if (!withMembers) notes.push("No unlimited-member revenue or member count was found in the workbook, so all revenue grows at the \"other revenue\" rate.");
 
   for (let i = 1; i <= years; i++) {
-    members *= 1 + gMembers; price *= 1 + gPrice; otherRevenue += otherAdd;
+    members *= 1 + gMembers; price *= 1 + gPrice; singleRevenue *= 1 + gSingle; fleetOtherRevenue += otherAdd;
+    const otherRevenue = singleRevenue + fleetOtherRevenue;
     const memberRevenue = members * price * 12;
     const revenue = memberRevenue + otherRevenue;
     const cos = P("cosPct") * revenue, opex = P("opexPct") * revenue, ga = P("gaPct") * revenue;
@@ -198,7 +207,7 @@ export function runForecast(core, a, opts = {}) {
     const netIncome = pretax - tax;
     const distributions = Math.max(0, netIncome) * payout;
     const capex = P("capexPct") * revenue;
-    const is = { revenue, memberRevenue, otherRevenue, members, pricePerMember: price, cos, grossProfit: revenue - cos, opex, fourWall: revenue - cos - opex, ga, otherNet, dep, ebit, interest, pretax, tax, netIncome, distributions };
+    const is = { revenue, memberRevenue, otherRevenue, singleRevenue, fleetOtherRevenue, members, pricePerMember: price, cos, grossProfit: revenue - cos, opex, fourWall: revenue - cos - opex, ga, otherNet, dep, ebit, interest, pretax, tax, netIncome, distributions };
 
     const b = {
       cash: spont("cashPct", revenue, prev),
@@ -251,7 +260,7 @@ export function runForecast(core, a, opts = {}) {
   // Actual (historical) years for comparison; the current year's cash flow is derived from PY -> CY.
   const actualIs = (k) => {
     const c = core.is[k];
-    return { ...c, memberRevenue: hasMembers(c) ? c.memberRev : 0, otherRevenue: c.revenue - (hasMembers(c) ? c.memberRev : 0), grossProfit: c.revenue - c.cos, fourWall: c.revenue - c.cos - c.opex, pretax: c.ebit - c.interest };
+    return { ...c, memberRevenue: hasMembers(c) ? c.memberRev : 0, otherRevenue: c.revenue - (hasMembers(c) ? c.memberRev : 0), singleRevenue: Math.max(0, c.singleRev || 0), fleetOtherRevenue: c.revenue - (hasMembers(c) ? c.memberRev : 0) - Math.max(0, c.singleRev || 0), grossProfit: c.revenue - c.cos, fourWall: c.revenue - c.cos - c.opex, pretax: c.ebit - c.interest };
   };
   const pyBs = { ...core.bs.py, efnDebt: 0, efnEquity: 0 };
   const cyBs = { ...core.bs.cy, efnDebt: 0, efnEquity: 0 };
