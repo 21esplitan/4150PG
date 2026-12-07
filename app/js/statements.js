@@ -124,6 +124,18 @@ export function membershipRevenue(data) {
   return out;
 }
 
+// Single-wash revenue: every account line (not a "Total -" line) whose name mentions "single wash",
+// e.g. 41011 Single Washes. Everything else that is not membership revenue is fleet, prepaid and other.
+export function singleWashRevenue(data) {
+  const out = { py: 0, cy: 0 };
+  for (const l of data.is) {
+    if (!/^\d+\s*-\s*.*single wash/i.test(l.label) || /^total/i.test(l.label) || !l.hasNumber) continue;
+    out.py += l.values.py ?? 0;
+    out.cy += l.values.cy ?? 0;
+  }
+  return out;
+}
+
 // Convenience: returns { py, cy, line } or null values when not found.
 export function pick(lines, match) {
   const line = findLine(lines, match);
@@ -229,11 +241,12 @@ export function coreFigures(data) {
   });
 
   const mem = membershipRevenue(data);
+  const single = singleWashRevenue(data);
   const is = (k) => ({
     revenue: I.revenue[k], cos: I.cos[k], labor: I.labor[k], opex: I.opex[k], ga: I.ga[k],
     otherNet: otherNet[k], dep: I.dep[k], ebit: ebit[k], interest: I.interest[k], extinguish: I.extinguish[k],
     tax: I.tax[k], netIncome: I.netIncome[k], fleet: I.fleet[k], cars: I.cars[k], passes: I.passes[k],
-    memberRev: mem[k],
+    memberRev: mem[k], singleRev: single[k],
   });
 
   return { warnings, years: fiscalYears(data), is: { py: is("py"), cy: is("cy") }, bs: bal };
