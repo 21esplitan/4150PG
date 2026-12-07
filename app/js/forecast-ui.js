@@ -13,7 +13,7 @@ const GROUPS = [
     ["years", "Years to forecast", "yrs", "1 to 5"],
     ["memberGrowth", "Unlimited member growth", "%/yr", "default = car-count growth; members grew faster last year"],
     ["memberPriceGrowth", "Price per member growth", "%/yr", "revenue per member per month"],
-    ["otherRevGrowth", "Other revenue growth", "%/yr", "single washes, fleet and other; default flat"],
+    ["otherRevAdd", "Other revenue added each year", "$/yr", "single washes, fleet and other; grows by this dollar amount every year"],
   ]],
   ["Income statement (% of revenue unless noted)", [
     ["cosPct", "Cost of sales", "%", ""],
@@ -110,6 +110,7 @@ export function mountForecast(root) {
     const ref = (k) => {
       if (k === "otherNet") return fmtUsd(core.is.cy.otherNet);
       if (k === "repayment") return fmtUsd(h.repayment);
+      if (k === "otherRevAdd") return h.otherRevAdd === null || h.otherRevAdd === undefined ? "" : fmtUsd(h.otherRevAdd);
       if (k === "years" || h[k] === undefined || h[k] === null) return "";
       return fmtPct(h[k]);
     };

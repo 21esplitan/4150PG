@@ -108,7 +108,10 @@
         test("Forecast: year-1 member revenue = base members × (1+g) × base price × (1+g) × 12",
           Math.abs(y1.is.memberRevenue - c0.passes * (1 + Number(d0.memberGrowth) / 100) * (c0.memberRev / c0.passes / 12) * (1 + Number(d0.memberPriceGrowth) / 100) * 12) < 0.01);
         test("Forecast: zero growth & default ratios reproduce base-year cost structure",
-          (() => { const z = F.runForecast(core, { memberGrowth: "0", memberPriceGrowth: "0", otherRevGrowth: "0" }); return Math.abs(z.forecast[0].is.revenue - core.is.cy.revenue) < 0.01 && Math.abs(z.forecast[0].is.cos - core.is.cy.cos) < 1; })());
+          (() => { const z = F.runForecast(core, { memberGrowth: "0", memberPriceGrowth: "0", otherRevAdd: "0" }); return Math.abs(z.forecast[0].is.revenue - core.is.cy.revenue) < 0.01 && Math.abs(z.forecast[0].is.cos - core.is.cy.cos) < 1; })());
+        test("Forecast: other revenue grows by $100,000 each year by default",
+          fc.forecast.every((y, i) => Math.abs(y.is.otherRevenue - (core.is.cy.revenue - (core.is.cy.memberRev || 0) + 100000 * (i + 1))) < 0.01),
+          fc.forecast.map((y) => Math.round(y.is.otherRevenue)).join(", "));
         test("Forecast: capex defaults to the 5% maintenance level", fc.defaults.capexPct === F.CAPEX_DEFAULT && Math.abs(fc.forecast[0].cf.capex - 0.05 * fc.forecast[0].is.revenue) < 0.01);
         test("Forecast: negative base-year lines are held flat, not grown with revenue",
           fc.held.every((k) => fc.forecast.every((yy) => yy.bs[{ apPct: "ap", ccPct: "cc", accruedPct: "accrued", deferredPct: "deferred", cashPct: "cash", arPct: "ar", invPct: "inventory", prepaidPct: "prepaid" }[k]] === core.bs.cy[{ apPct: "ap", ccPct: "cc", accruedPct: "accrued", deferredPct: "deferred", cashPct: "cash", arPct: "ar", invPct: "inventory", prepaidPct: "prepaid" }[k]])), fc.held.join(", ") || "none negative");
