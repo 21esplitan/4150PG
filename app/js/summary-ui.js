@@ -184,13 +184,13 @@ export function mountSummary(root) {
           <h3>Top actions <span class="hint">ranked by profit a year</span></h3>
           ${top.length ? `<ol class="actions">${top.map((r) => `
             <li title="${esc(r.how)}"><div class="rec-head"><strong>${esc(r.title)}</strong><span class="rec-impact">+${fmtShort(r.impact)}<small>/yr</small></span></div>
-            <p>${money(r.detail)}</p></li>`).join("")}</ol>` : `<p class="hint">No actions yet: complete the other tabs.</p>`}
+            ${recBody(r)}</li>`).join("")}</ol>` : `<p class="hint">No actions yet: complete the other tabs.</p>`}
         </div>
         <div class="card">
           <h3>Debt &amp; funding</h3>
           ${urgent.length || cash.length ? `<ul class="funding">${[...urgent, ...cash].map((r) => `
             <li title="${esc(r.how)}"><div class="rec-head"><strong>${r.urgent ? '<span class="badge concern">Urgent</span> ' : ""}${esc(r.title)}</strong><span class="rec-impact">${fmtShort(r.impact)} <small>${esc(r.impactLabel)}</small></span></div>
-            <p>${money(r.detail)}</p></li>`).join("")}</ul>` : `<p class="hint">No funding issues on the current forecast.</p>`}
+            ${recBody(r)}</li>`).join("")}</ul>` : `<p class="hint">No funding issues on the current forecast.</p>`}
         </div>
       </div>
 
@@ -268,3 +268,7 @@ const usd2 = (x) => (Number.isFinite(x) ? (x < 0 ? "-$" : "$") + Math.abs(x).toF
 const money = (text) => esc(text).replace(
   /(?<![$\d.,])\d[\d,]* → \d[\d,]*(?![\d.%×])|(?<![$\d.,])\d[\d,]*(?= more members)|\(\$\d[\d,.]*[KMB]\)|-?\$\d[\d,.]*[KMB]|-?\d[\d,]*(?:\.\d+)?[%×]/g,
   (m) => `<strong>${m}</strong>`);
+
+// One-line summary under each action, with the full explanation and steps in a dropdown.
+const recBody = (r) => `<p class="rec-sum">${money(r.summary || r.detail)}</p>${r.summary ? `
+            <details class="rec-more"><summary>Analysis</summary><p>${money(r.detail)}</p></details>` : ""}`;

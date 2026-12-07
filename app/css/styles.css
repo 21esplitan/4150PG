@@ -192,7 +192,7 @@ td.good { color: var(--ok); }
   @page { margin: 12mm; }
   body { background: #fff; font-size: 12px; }
   .topbar { position: static; background: #fff; color: var(--ink); padding: 0; }
-  .upload, .co-upload, .controls select, .controls input, .section-actions, .assumptions-panel, details.more, .tabs, .install, .replace, .foot-note, .chart-table, .info-dot { display: none !important; }
+  .upload, .co-upload, .controls select, .controls input, .section-actions, .assumptions-panel, .rec-more, details.more, .tabs, .install, .replace, .foot-note, .chart-table, .info-dot { display: none !important; }
   main { padding: 0; }
   .dash-section { margin-top: 8px; }
   .card, .kpi, .chart { break-inside: avoid; box-shadow: none; }
@@ -259,6 +259,13 @@ body.loaded #drop-zone { display: none; }
 .funding { list-style: none; padding-left: 0; }
 .actions li, .funding li { margin-bottom: 12px; }
 .actions p, .funding p { margin: 3px 0 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.rec-more { margin-top: 4px; }
+.rec-more > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--brand); list-style: none; display: inline-flex; gap: 4px; align-items: center; }
+.rec-more > summary::-webkit-details-marker { display: none; }
+.rec-more > summary::before { content: "▸"; }
+.rec-more[open] > summary::before { content: "▾"; }
+.rec-more > summary:hover { text-decoration: underline; }
+.rec-more > p { padding-left: 14px; }
 .rec-impact small { margin-left: 2px; }
 h3 .hint { font-weight: 400; margin-left: 6px; }
 

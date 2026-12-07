@@ -202,6 +202,7 @@ export function buildSummary(data, ctx = {}) {
     recs.push({
       kind: "urgent", urgent: m.cy.coverage < 1, title: "Fix the debt load before anything else",
       impact: perPoint, impactLabel: "a year per 1-point lower interest rate",
+      summary: `Cash earnings cover only ${m.cy.coverage.toFixed(2)}× the interest, so the site can't carry this debt as it stands.`,
       detail: `EBITDA of ${usdS(m.cy.ebitda)} covers only ${m.cy.coverage.toFixed(2)}× the ${usdS(m.cy.interest)} of interest. Ask head office how the ${usdS(m.cy.debt)} assigned to this site was set and at what rate; refinance, reprice or pay it down.`,
       how: `${usd(m.cy.debt)} debt × 1% = ${usd(perPoint)}.`,
     });
@@ -210,6 +211,7 @@ export function buildSummary(data, ctx = {}) {
     recs.push({
       kind: "urgent", urgent: true, title: `Arrange ${f1.label} funding now`,
       impact: f1.efnNew, impactLabel: "outside funds needed",
+      summary: `The site runs ${usdS(f1.efnNew)} short in ${f1.label} unless new money is lined up.`,
       detail: `The forecast needs ${usdS(f1.efnNew)} of new money in ${f1.label} (${usdS(fl.efnCum)} by ${fl.label}). Agree a line of credit or home-office funding plan before cash runs short.`,
       how: "Forecast total assets − (liabilities + equity before the plug).",
     });
@@ -225,6 +227,7 @@ export function buildSummary(data, ctx = {}) {
     recs.push({
       kind: "action", company: true, title: companyRec[key].title,
       impact: v.worth, impactLabel: "more profit a year",
+      summary: `${companyRec[key].what} ${key === "opexPct" ? "are" : "is"} ${pct(v.site)} of revenue here vs. ${pct(v.company)} company-wide.`,
       detail: `${companyRec[key].what} ${key === "opexPct" ? "are" : "is"} ${pct(v.site)} of revenue at this site vs. ${pct(v.company)} company-wide. ${companyRec[key].tip}`,
       how: `(${pct(v.site)} − ${pct(v.company)}) × ${L.cy} revenue ${usd(m.cy.revenue)}; company ${cmp.coYear}.`,
     });
@@ -234,6 +237,7 @@ export function buildSummary(data, ctx = {}) {
     recs.push({
       kind: "action", title: "Bring labor down 2 points of revenue",
       impact: gain, impactLabel: "more profit a year",
+      summary: `Labor is ${pct(m.cy.laborPct)} of revenue; trimming 2 points adds straight to profit.`,
       detail: `Labor is ${pct(m.cy.laborPct)} of revenue (${usd2(m.cy.laborPerCar)} per car; ${L.py}: ${usd2(m.py.laborPerCar)}). Schedule staff to the monthly car-count pattern.`,
       how: `${usd(m.cy.revenue)} revenue × 2%.`,
     });
@@ -242,6 +246,7 @@ export function buildSummary(data, ctx = {}) {
     recs.push({
       kind: "action", title: "Raise revenue per car by $1",
       impact: m.cy.cars, impactLabel: "more profit a year",
+      summary: `Revenue per car is ${usd2(m.cy.revPerCar)} in ${L.cy}, ${m.cy.revPerCar >= m.py.revPerCar ? "up" : "down"} from ${usd2(m.py.revPerCar)} in ${L.py}.`,
       detail: `Revenue per car is ${usd2(m.cy.revPerCar)} (${L.py}: ${usd2(m.py.revPerCar)}). Upsell wash packages or adjust single-wash pricing; the cost per wash doesn't change, so it falls to profit if volume holds.`,
       how: `${num(m.cy.cars)} cars × $1.00, assuming volume holds.`,
     });
@@ -254,6 +259,7 @@ export function buildSummary(data, ctx = {}) {
     if (addMembers > 0) recs.push({
       kind: "action", company: true, title: "Close the membership gap to the company",
       impact: rev * (1 - chemShare), impactLabel: "more profit a year, before lost single washes",
+      summary: `Unlimited plans are ${pct(co.memberShare.site)} of revenue here vs. ${pct(co.memberShare.company)} company-wide.`,
       detail: `Unlimited plans are ${pct(co.memberShare.site)} of revenue here vs. ${pct(co.memberShare.company)} company-wide. Reaching the company's share takes about ${addMembers.toLocaleString()} more members at ${usd2(m.cy.revPerMemberMonth)} a month. Some of this replaces single-wash sales, so the net gain is smaller.`,
       how: `${addMembers.toLocaleString()} members × ${usd2(m.cy.revPerMemberMonth)} × 12 = ${usd(rev)} of revenue, less chemicals (${pct(chemShare)}).`,
     });
@@ -263,6 +269,7 @@ export function buildSummary(data, ctx = {}) {
     recs.push({
       kind: "action", title: "Grow unlimited memberships 10%",
       impact: rev * (1 - chemShare), impactLabel: "more profit a year, before lost single washes",
+      summary: `${add.toLocaleString()} more members adds prepaid, recurring revenue.`,
       detail: `${add.toLocaleString()} more members at the current ${usd2(m.cy.revPerMemberMonth)} per member per month. Members are prepaid, recurring revenue and use spare tunnel capacity.`,
       how: `${add.toLocaleString()} members × ${usd2(m.cy.revPerMemberMonth)} × 12 = ${usd(rev)} of revenue, less chemicals (${pct(chemShare)}).`,
     });
@@ -270,6 +277,7 @@ export function buildSummary(data, ctx = {}) {
   if (wc && wc.releasable > 0) {
     recs.push({
       kind: "cash", title: "Release cash tied up in working capital",
+      summary: "Holding less inventory and paying suppliers on terms frees one-time cash.",
       impact: wc.releasable, impactLabel: "one-time cash" + (wc.k !== null ? `, worth ${usd(wc.releasable * wc.k)}/yr` : ""),
       detail: `Matching the benchmark on receivable, inventory and payable days frees cash. The biggest gap is ${biggestGap(wc)}.`,
       how: "Days above the benchmark × daily revenue or cost (see the Working Capital tab).",
