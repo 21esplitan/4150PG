@@ -3,7 +3,7 @@
 // in the page and never passes through here, and nothing is sent anywhere.
 //
 // Bump VERSION whenever app files change so users get the update.
-const VERSION = "cleancar-v15";
+const VERSION = "cleancar-v16";
 const FILES = [
   "./",
   "index.html",
@@ -19,6 +19,7 @@ const FILES = [
   "js/wacc-ui.js",
   "js/forecast.js",
   "js/forecast-ui.js",
+  "js/compare-chart.js",
   "js/working-capital.js",
   "js/working-capital-ui.js",
   "js/summary.js",
