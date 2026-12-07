@@ -188,9 +188,18 @@ export function mountSummary(root) {
         </div>
         <div class="card">
           <h3>Debt &amp; funding</h3>
-          ${urgent.length || cash.length ? `<ul class="funding">${[...urgent, ...cash].map((r) => `
-            <li title="${esc(r.how)}"><div class="rec-head"><strong>${r.urgent ? '<span class="badge concern">Urgent</span> ' : ""}${esc(r.title)}</strong><span class="rec-impact">${fmtShort(r.impact)} <small>${esc(r.impactLabel)}</small></span></div>
-            ${recBody(r)}</li>`).join("")}</ul>` : `<p class="hint">No funding issues on the current forecast.</p>`}
+          ${urgent.length || cash.length ? `<ul class="funding">${[...urgent, ...cash].map((r) => {
+            const c = r.card || { title: r.title, unit: r.impactLabel, line: r.summary };
+            return `
+            <li title="${esc(r.how)}">
+              <div class="fund-text">
+                <div class="fund-title">${r.urgent ? '<span class="badge concern">Urgent</span>' : ""}<strong>${esc(c.title)}</strong></div>
+                <p class="rec-sum">${money(c.line)}</p>
+                <details class="rec-more"><summary>Analysis</summary><p>${money(r.detail)}</p></details>
+              </div>
+              <div class="fund-fig"><span class="fund-num">${fmtShort(r.impact)}</span><span class="fund-unit">${esc(c.unit)}</span></div>
+            </li>`;
+          }).join("")}</ul>` : `<p class="hint">No funding issues on the current forecast.</p>`}
         </div>
       </div>
 

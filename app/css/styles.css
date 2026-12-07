@@ -257,7 +257,15 @@ body.loaded #drop-zone { display: none; }
 
 .actions, .funding { margin: 0; padding-left: 20px; }
 .funding { list-style: none; padding-left: 0; }
-.actions li, .funding li { margin-bottom: 12px; }
+.funding li { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 10px 0; margin: 0; border-top: 1px solid var(--line, #e3e8ee); }
+.funding li:first-child { border-top: 0; padding-top: 2px; }
+.fund-text { min-width: 0; }
+.fund-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fund-title strong { font-size: 14.5px; }
+.fund-fig { display: flex; flex-direction: column; align-items: flex-end; flex: none; text-align: right; }
+.fund-num { font-size: 22px; font-weight: 700; line-height: 1.1; color: var(--brand); font-variant-numeric: tabular-nums; }
+.fund-unit { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.actions li { margin-bottom: 12px; }
 .actions p, .funding p { margin: 3px 0 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
 .rec-more { margin-top: 4px; }
 .rec-more > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--brand); list-style: none; display: inline-flex; gap: 4px; align-items: center; }

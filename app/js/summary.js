@@ -202,6 +202,7 @@ export function buildSummary(data, ctx = {}) {
     recs.push({
       kind: "urgent", urgent: m.cy.coverage < 1, title: "Fix the debt load before anything else",
       impact: perPoint, impactLabel: "a year per 1-point lower interest rate",
+      card: { title: "Fix the debt load", unit: "/yr per 1-pt rate cut", line: `Earnings cover only ${m.cy.coverage.toFixed(2)}× the interest.` },
       summary: `Cash earnings cover only ${m.cy.coverage.toFixed(2)}× the interest, so the site can't carry this debt as it stands.`,
       detail: `EBITDA of ${usdS(m.cy.ebitda)} covers only ${m.cy.coverage.toFixed(2)}× the ${usdS(m.cy.interest)} of interest. Ask head office how the ${usdS(m.cy.debt)} assigned to this site was set and at what rate; refinance, reprice or pay it down.`,
       how: `${usd(m.cy.debt)} debt × 1% = ${usd(perPoint)}.`,
@@ -211,6 +212,7 @@ export function buildSummary(data, ctx = {}) {
     recs.push({
       kind: "urgent", urgent: true, title: `Arrange ${f1.label} funding now`,
       impact: f1.efnNew, impactLabel: "outside funds needed",
+      card: { title: `Line up ${f1.label} funding`, unit: "needed", line: `${usdS(fl.efnCum)} in total by ${fl.label}.` },
       summary: `The site runs ${usdS(f1.efnNew)} short in ${f1.label} unless new money is lined up.`,
       detail: `The forecast needs ${usdS(f1.efnNew)} of new money in ${f1.label} (${usdS(fl.efnCum)} by ${fl.label}). Agree a line of credit or home-office funding plan before cash runs short.`,
       how: "Forecast total assets − (liabilities + equity before the plug).",
@@ -277,6 +279,7 @@ export function buildSummary(data, ctx = {}) {
   if (wc && wc.releasable > 0) {
     recs.push({
       kind: "cash", title: "Release cash tied up in working capital",
+      card: { title: "Free up working capital", unit: "one-time", line: `Biggest gap: ${biggestGap(wc, true)}.` },
       summary: "Holding less inventory and paying suppliers on terms frees one-time cash.",
       impact: wc.releasable, impactLabel: "one-time cash" + (wc.k !== null ? `, worth ${usd(wc.releasable * wc.k)}/yr` : ""),
       detail: `Matching the benchmark on receivable, inventory and payable days frees cash. The biggest gap is ${biggestGap(wc)}.`,
@@ -305,10 +308,11 @@ export function buildSummary(data, ctx = {}) {
   };
 }
 
-function biggestGap(wc) {
-  const names = { dso: "receivables (DSO)", dio: "inventory (DIO)", dpo: "payables (DPO)" };
+function biggestGap(wc, short = false) {
+  const names = short ? { dso: "receivables", dio: "inventory", dpo: "payables" } : { dso: "receivables (DSO)", dio: "inventory (DIO)", dpo: "payables (DPO)" };
   const best = Object.entries(wc.gaps).filter(([, g]) => g && g.cash > 0).sort((a, b) => b[1].cash - a[1].cash)[0];
-  return best ? `${names[best[0]]}, worth ${usd(best[1].cash)}` : "none";
+  if (!best) return "none";
+  return short ? names[best[0]] : `${names[best[0]]}, worth ${usd(best[1].cash)}`;
 }
 
 function usd(x) { return !isNum(x) ? "—" : (x < 0 ? "-$" : "$") + Math.abs(Math.round(x)).toLocaleString(); }
