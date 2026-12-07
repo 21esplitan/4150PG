@@ -85,11 +85,13 @@ export function mountCompare(root) {
       <span class="hint co-help">The consolidated statements for all locations. Any layout with an "Account" header row and one column per year.</span>
       <p class="privacy co-help">🔒 Read only in this browser, like the site file. Never uploaded, stored, or sent anywhere.</p>
       <p id="co-status" class="status"></p>
+      <div id="co-match"></div>
     </section>
     <div id="co-body"></div>`;
 
   const body = root.querySelector("#co-body");
   const status = root.querySelector("#co-status");
+  const match = root.querySelector("#co-match");
 
   root.querySelector("#co-file").addEventListener("change", async (e) => {
     const file = e.target.files[0];
@@ -122,6 +124,7 @@ export function mountCompare(root) {
   root.addEventListener("click", (e) => { if (e.target.dataset.action === "print") window.print(); });
 
   function draw() {
+    match.innerHTML = "";
     if (!site || !company) {
       document.dispatchEvent(new CustomEvent("cleancar:compare", { detail: { result: null } }));
       body.innerHTML = `<div class="card empty-state">
@@ -181,7 +184,6 @@ export function mountCompare(root) {
         <p class="hint">Gap = site − company. "If the site matched the company" = the gap × the site's revenue: positive means the site would gain that much a year at the company's rate; negative means the site already does better by that much.</p>
       </div>
 
-      <div class="grid-2">
         <div class="card">
           <h3>Common categories ($)</h3>
           <table class="fin metrics">
@@ -197,17 +199,19 @@ export function mountCompare(root) {
           </table>
           <details class="rec-more"><summary>Company Overhead (G&amp;A) Details</summary><p class="hint">Company overhead (G&amp;A) = ${r.corporateLines.length ? esc(r.corporateLines.join(", ")) : "no corporate lines found"}.</p></details>
         </div>
-        <div class="card">
-          <h3>How the two files were matched</h3>
+`;
+    const n = r.warnings.length;
+    match.innerHTML = `
+      <details class="rec-more co-match">
+        <summary>How the two files were matched${n ? ` <span class="badge watch">${n} data warning${n === 1 ? "" : "s"}</span>` : ""}</summary>
           <ul class="checklist">
             <li>Company file: ${esc(companyFile)}. Annual income statement "${esc(company.sheets.annualIS)}"${company.sheets.annualBS ? `, balance sheet "${esc(company.sheets.annualBS)}"` : ""}${company.sheets.monthlyIS ? `, monthly "${esc(company.sheets.monthlyIS)}"` : ""}.</li>
             <li>${esc(r.periodNote)}</li>
             <li>The site's overhead (G&amp;A) is allocated by head office, so its gap is not something the site manager controls. 4-wall margin is the fairest comparison.</li>
             <li>Company figures include every location, including ones that opened or closed during the year.</li>
           </ul>
-          ${r.warnings.length ? `<div class="notice warn">${r.warnings.map(esc).join("<br>")}</div>` : `<p class="hint">Both workbooks were read in this browser. Nothing was sent anywhere.</p>`}
-        </div>
-      </div>`;
+          ${n ? `<div class="notice warn">${r.warnings.map(esc).join("<br>")}</div>` : `<p class="hint">Both workbooks were read in this browser. Nothing was sent anywhere.</p>`}
+      </details>`;
   }
 
   draw();
