@@ -9,7 +9,7 @@ const MAX_LINES = 3;
 const COLORS = ["#0f5ea8", "#e0662a", "#1d7a46"];
 const PRESET = ["grossProfit", "ebit"];
 
-// [key, label, group, value from a statement column]
+// [key, label, group, value from a statement column, unit ("count" for a non-dollar line)]
 const LINES = [
   ["revenue", "Revenue", "Income statement", (c) => c.is.revenue],
   ["cos", "Cost of sales", "Income statement", (c) => c.is.cos],
@@ -21,6 +21,7 @@ const LINES = [
   ["ebit", "EBIT", "Income statement", (c) => c.is.ebit],
   ["interest", "Interest expense", "Income statement", (c) => c.is.interest],
   ["netIncome", "Net income", "Income statement", (c) => c.is.netIncome],
+  ["members", "Unlimited members (count)", "Membership", (c) => c.is.members ?? c.is.passes, "count"],
   ["cash", "Cash", "Balance sheet", (c) => c.bs.cash],
   ["ar", "Accounts receivable", "Balance sheet", (c) => c.bs.ar],
   ["inventory", "Inventory & supplies", "Balance sheet", (c) => c.bs.inventory],
@@ -54,7 +55,8 @@ function niceStep(x) {
   const e = Math.pow(10, Math.floor(Math.log10(x))), f = x / e;
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e;
 }
-function axisLabel(v) {
+function axisLabel(v, unit) {
+  if (unit === "count") return Math.round(v).toLocaleString("en-US");
   if (v === 0) return "$0";
   const a = Math.abs(v), s = v < 0 ? "-" : "";
   if (a >= 1e6) return s + "$" + +(a / 1e6).toFixed(2) + "M";
@@ -65,18 +67,28 @@ function axisLabel(v) {
 // Puts each line on the left or right axis: a line joins an axis only if it is within about 10x of what is
 // already there; otherwise it takes the other axis.
 function assignAxes(series) {
-  const maxAbs = (s) => Math.max(1, ...s.vals.map(Math.abs));
-  const ax = [{ max: 0, lines: [] }, { max: 0, lines: [] }];
-  series.forEach((s) => {
-    const m = maxAbs(s);
-    const ratio = (a) => (a.max ? Math.max(m, a.max) / Math.min(m, a.max) : 1);
-    let pick;
-    if (!ax[0].lines.length) pick = 0;
-    else if (ratio(ax[0]) <= 10) pick = 0;
-    else if (!ax[1].lines.length || ratio(ax[1]) <= 10) pick = 1;
-    else pick = ratio(ax[0]) <= ratio(ax[1]) ? 0 : 1;
-    ax[pick].lines.push(s); ax[pick].max = Math.max(ax[pick].max, m); s.axis = pick;
-  });
+  const maxAbs = (x) => Math.max(1, ...x.vals.map(Math.abs));
+  const ax = [{ max: 0, lines: [], unit: "$" }, { max: 0, lines: [], unit: "$" }];
+  const add = (a, i, x) => { a.lines.push(x); a.max = Math.max(a.max, maxAbs(x)); x.axis = i; };
+  const counts = series.filter((x) => x.unit === "count"), money = series.filter((x) => x.unit !== "count");
+  if (counts.length) {
+    // A member count is not dollars, so it gets an axis of its own; any dollar lines share the other one.
+    money.forEach((x) => add(ax[0], 0, x));
+    const i = money.length ? 1 : 0;
+    ax[i].unit = "count";
+    counts.forEach((x) => add(ax[i], i, x));
+  } else {
+    money.forEach((x) => {
+      const m = maxAbs(x);
+      const ratio = (a) => (a.max ? Math.max(m, a.max) / Math.min(m, a.max) : 1);
+      let pick;
+      if (!ax[0].lines.length) pick = 0;
+      else if (ratio(ax[0]) <= 10) pick = 0;
+      else if (!ax[1].lines.length || ratio(ax[1]) <= 10) pick = 1;
+      else pick = ratio(ax[0]) <= ratio(ax[1]) ? 0 : 1;
+      add(ax[pick], pick, x);
+    });
+  }
   return ax.filter((a) => a.lines.length);
 }
 
@@ -96,17 +108,20 @@ function scaleAxes(axes) {
   return { neg, pos };
 }
 
+const show = (sr, v) => (sr.unit === "count" ? Math.round(v).toLocaleString("en-US") : fmtShort(v));
+
 export function compareChart(r, sel) {
   const cols = [...r.actual, ...r.forecast];
   const nAct = r.actual.length;
-  const picker = ["Income statement", "Balance sheet"].map((g) => `
+  const hasMembers = cols.some((c) => (c.is.members ?? c.is.passes) > 0);
+  const picker = ["Income statement", "Membership", "Balance sheet"].filter((g) => g !== "Membership" || hasMembers).map((g) => `
       <h4>${g}</h4>` + LINES.filter((l) => l[2] === g).map(([k, name]) => {
     const i = sel.indexOf(k);
     const full = i < 0 && sel.length >= MAX_LINES;
     return `<label${full ? ' class="off"' : ""}><input type="checkbox" data-cmp="${k}"${i >= 0 ? " checked" : ""}${full ? " disabled" : ""}><span class="sw${i >= 0 ? " c" + i : ""}"></span>${esc(name)}</label>`;
   }).join("")).join("");
 
-  const series = sel.map((k, i) => ({ k, name: BY_KEY[k][1], col: COLORS[i], vals: cols.map((c) => BY_KEY[k][3](c)) }))
+  const series = sel.map((k, i) => ({ k, name: BY_KEY[k][1], col: COLORS[i], unit: BY_KEY[k][4] || "$", vals: cols.map((c) => BY_KEY[k][3](c)) }))
     .filter((s) => s.vals.every(Number.isFinite));
   let body = `<div class="cmp-empty">Tick up to ${MAX_LINES} lines on the left, or use the preset.</div>`, note = "";
   if (series.length) {
@@ -127,8 +142,8 @@ export function compareChart(r, sel) {
         const val = a.bot + (v - a0.bot) / a0.step * a.step;
         const col = a.lines.length === 1 ? a.lines[0].col : "#5d6b7c";
         s += ai === 0
-          ? `<text x="${m.l - 8}" y="${(+y + 4).toFixed(1)}" font-size="11" fill="${col}" text-anchor="end">${axisLabel(Math.abs(val) < a.step / 1000 ? 0 : val)}</text>`
-          : `<text x="${W - m.r + 8}" y="${(+y + 4).toFixed(1)}" font-size="11" fill="${col}" text-anchor="start">${axisLabel(Math.abs(val) < a.step / 1000 ? 0 : val)}</text>`;
+          ? `<text x="${m.l - 8}" y="${(+y + 4).toFixed(1)}" font-size="11" fill="${col}" text-anchor="end">${axisLabel(Math.abs(val) < a.step / 1000 ? 0 : val, a.unit)}</text>`
+          : `<text x="${W - m.r + 8}" y="${(+y + 4).toFixed(1)}" font-size="11" fill="${col}" text-anchor="start">${axisLabel(Math.abs(val) < a.step / 1000 ? 0 : val, a.unit)}</text>`;
       });
     }
     cols.forEach((c, i) => { s += `<text x="${X(i).toFixed(1)}" y="${H - 8}" font-size="11" fill="#5d6b7c" text-anchor="middle">${esc(c.label)}</text>`; });
@@ -139,18 +154,18 @@ export function compareChart(r, sel) {
       const seg = (from, to, dash) => `<polyline fill="none" stroke="${sr.col}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"${dash ? ' stroke-dasharray="6 5"' : ""} points="${pts.slice(from, to + 1).map((p) => p.map((n) => n.toFixed(1)).join(",")).join(" ")}"/>`;
       s += seg(0, nAct - 1, false) + seg(nAct - 1, pts.length - 1, true);
       pts.forEach((p, i) => {
-        s += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.6" fill="${i < nAct ? sr.col : "#fff"}" stroke="${sr.col}" stroke-width="2"><title>${esc(sr.name)}, ${esc(cols[i].label)}: ${esc(fmtShort(sr.vals[i]))}</title></circle>`;
+        s += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.6" fill="${i < nAct ? sr.col : "#fff"}" stroke="${sr.col}" stroke-width="2"><title>${esc(sr.name)}, ${esc(cols[i].label)}: ${esc(show(sr, sr.vals[i]))}</title></circle>`;
       });
       const last = pts[pts.length - 1];
-      ends.push({ x: last[0], y: last[1] - 10, text: fmtShort(sr.vals[sr.vals.length - 1]), col: sr.col });
+      ends.push({ x: last[0], y: last[1] - 10, text: show(sr, sr.vals[sr.vals.length - 1]), col: sr.col });
     });
     ends.sort((p, q) => p.y - q.y);
     for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
     ends.forEach((e) => { s += `<text x="${e.x.toFixed(1)}" y="${e.y.toFixed(1)}" font-size="12" font-weight="700" fill="${e.col}" text-anchor="end">${esc(e.text)}</text>`; });
     body = s + "</svg>";
     note = two
-      ? `Left axis: ${axes[0].lines.map((l) => esc(l.name)).join(", ")}. Right axis: ${axes[1].lines.map((l) => esc(l.name)).join(", ")}. The lines are very different in size, so each side has its own dollar scale.`
-      : "All lines share one dollar scale.";
+      ? `Left axis: ${axes[0].lines.map((l) => esc(l.name)).join(", ")}. Right axis: ${axes[1].lines.map((l) => esc(l.name)).join(", ")}. ${axes[1].unit === "count" ? "Members are a count, not dollars, so they get their own scale." : "The lines are very different in size, so each side has its own dollar scale."}`
+      : axes[0].unit === "count" ? "Member count." : "All lines share one dollar scale.";
     note += " Solid dots are actual years; hollow dots are forecast.";
   }
   const legend = series.map((x, qi) => `<span><i class="c${qi}"></i>${esc(x.name)}${series.length && new Set(series.map((q) => q.axis)).size > 1 ? ` (${x.axis === 0 ? "left" : "right"} axis)` : ""}</span>`).join("");
