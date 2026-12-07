@@ -171,7 +171,7 @@ export function mountCompare(root) {
           <tbody>
             ${groups.map((g) => `<tr class="head"><th colspan="6">${esc(g)}</th></tr>` + r.metrics.filter((m) => m.group === g).map((m) => `
               <tr title="${esc(m.why)}">
-                <th>${esc(m.label)}<div class="why">${esc(m.why)}</div></th>
+                <th>${esc(m.label)}${m.why ? `<details class="rec-more why"><summary>Details</summary><p>${esc(m.why)}</p></details>` : ""}</th>
                 <td>${fmt(m.site, m.fmt)}</td><td>${fmt(m.company, m.fmt)}</td><td>${fmtGap(m.gap, m.fmt)}</td>
                 <td><span class="badge ${m.status}"><span aria-hidden="true">${STATUS[m.status].icon}</span> ${STATUS[m.status].text}</span></td>
                 <td>${m.impact === null ? "" : m.impact > 0 ? `<strong>+${fmtUsd(m.impact)}</strong>` : fmtUsd(m.impact)}</td>

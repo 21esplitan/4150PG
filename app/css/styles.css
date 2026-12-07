@@ -224,6 +224,9 @@ td.good { color: var(--ok); }
 .dumbbell .dot.s1 { fill: var(--series-1); } .dumbbell .dot.s2 { fill: var(--series-2); }
 .dumbbell .row:hover .hit { fill: #f2f6fb; }
 table.compare tbody th .why { font-size: 11px; color: var(--muted); white-space: normal; max-width: 360px; line-height: 1.35; }
+table.compare tbody th .rec-more.why { margin-top: 2px; font-weight: 400; }
+table.compare tbody th .rec-more.why > summary { font-size: 11.5px; }
+table.compare tbody th .rec-more.why > p { margin: 3px 0 0; padding-left: 14px; font-size: 11.5px; }
 table.compare td .badge { margin: 0; }
 .compare-chart { margin-bottom: 16px; }
 .co-upload input[type=file] { display: none; }
