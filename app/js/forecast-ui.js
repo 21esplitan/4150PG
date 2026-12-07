@@ -91,7 +91,6 @@ export function mountForecast(root) {
     <div class="section-head">
       <div>
         <h2>Cash &amp; Funding Forecast</h2>
-        <p class="hint">How much outside money the site needs over the next few years, and its free cash flow</p>
       </div>
       <div class="section-actions">
         <button class="secondary" data-action="reset">Reset to workbook ratios</button>

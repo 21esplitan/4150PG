@@ -74,7 +74,6 @@ export function mountCompare(root) {
     <div class="section-head">
       <div>
         <h2>Site vs. Company</h2>
-        <p class="hint">How this location compares with the whole company, and what each gap is worth a year</p>
       </div>
       <div class="section-actions"><button class="secondary" data-action="print">Print / save as PDF</button></div>
     </div>

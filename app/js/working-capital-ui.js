@@ -4,7 +4,50 @@
 import { analyzeWorkingCapital, coreFigures, wcDefaults } from "./working-capital.js";
 import { esc, fmtDays, fmtPct, fmtUsd, kpi, store } from "./format.js";
 
-const STORE = store("cleancar.wc.assumptions.v1", wcDefaults);
+const STORE = store("cleancar.wc.assumptions.v2", wcDefaults);
+
+// Gap-to-benchmark chart: one row per measure. The dot is the site, the orange tick is the benchmark and the
+// shaded bar between them is the gap (red = worse, green = better). A payables balance below zero gives a
+// meaningless DPO of 0, so that row is drawn hollow and marked as a data issue instead of as a result.
+function gapChart(r, cy) {
+  const rows = [
+    { key: "dso", label: "DSO", site: r.cy.dso, bench: r.bench.dso, g: r.gaps.dso },
+    { key: "dio", label: "DIO", site: r.cy.dio, bench: r.bench.dio, g: r.gaps.dio },
+    { key: "dpo", label: "DPO", site: r.cy.dpo, bench: r.bench.dpo, g: r.gaps.dpo, flag: r.dpoUntrusted },
+  ].filter((x) => x.g && x.site !== null && x.bench !== null);
+  if (!rows.length) return "";
+  const W = 560, rowH = 66, H = rowH * rows.length + 34, m = { l: 48, r: 16, t: 4 };
+  const hiRaw = Math.max(...rows.flatMap((x) => [x.site, x.bench])) * 1.12;
+  const step = hiRaw > 90 ? 20 : hiRaw > 45 ? 10 : 5;
+  const hi = Math.max(step * 2, Math.ceil(hiRaw / step) * step);
+  const X = (v) => m.l + (v / hi) * (W - m.l - m.r);
+  const ticks = []; for (let v = 0; v <= hi; v += step) ticks.push(v);
+  const grid = ticks.map((v) => `<line class="grid" x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${m.t}" y2="${H - 24}"/><text class="tick" x="${X(v).toFixed(1)}" y="${H - 8}" text-anchor="middle">${v}</text>`).join("");
+  const body = rows.map((x, i) => {
+    const y = m.t + i * rowH + 34, worse = x.g.worse, cls = x.flag ? "flag" : worse ? "bad" : "good";
+    const a = X(Math.min(x.site, x.bench)), w = Math.max(3, Math.abs(X(x.site) - X(x.bench)));
+    const dotAnchor = X(x.site) > W - 60 ? "end" : "middle";
+    return `<text class="row-name" x="${m.l - 10}" y="${y + 5}" text-anchor="end">${x.label}</text>
+      <rect class="gap-bar ${cls}" x="${a.toFixed(1)}" y="${y - 9}" width="${w.toFixed(1)}" height="18" rx="9"/>
+      <line class="bench-tick" x1="${X(x.bench).toFixed(1)}" x2="${X(x.bench).toFixed(1)}" y1="${y - 17}" y2="${y + 17}"/>
+      <text class="bench-label" x="${X(x.bench).toFixed(1)}" y="${y - 22}" text-anchor="middle">Benchmark ${esc(fmtDays(x.bench))}</text>
+      <circle class="site-dot${x.flag ? " flag" : ""}" cx="${X(x.site).toFixed(1)}" cy="${y}" r="9"><title>${esc(x.label)} ${esc(fmtDays(x.site))} days vs benchmark ${esc(fmtDays(x.bench))}</title></circle>
+      <text class="site-label${x.flag ? " flag" : ""}" x="${(X(x.site) + (dotAnchor === "end" ? 12 : 0)).toFixed(1)}" y="${y + 30}" text-anchor="${dotAnchor}">${esc(fmtDays(x.site))}${x.flag ? " (data issue)" : ""}</text>`;
+  }).join("");
+  const list = rows.map((x) => x.flag
+    ? `<li class="flag"><b>${x.label}</b><span>Check the payables data</span><span>would be ${esc(fmtUsd(x.g.cash))} if payables were normal</span></li>`
+    : `<li class="${x.g.worse ? "bad" : "good"}"><b>${x.label}</b><span>${esc(fmtDays(Math.abs(x.g.days)))} days ${x.g.worse ? "worse" : "better"}</span><span>${esc(fmtUsd(Math.abs(x.g.cash)))} ${x.g.worse ? "tied up" : "freed already"}</span></li>`).join("");
+  const costNote = r.k !== null ? `, costing ${esc(fmtUsd(r.releasable * r.k))} a year at ${esc(fmtPct(r.k))}` : "";
+  return `
+    <figure class="chart wc-gap">
+      <figcaption><span class="chart-title">Where ${esc(cy)} stands against the benchmark (days)</span>
+        <span class="legend"><span><i class="dot"></i>Site</span><span><i class="tick-key"></i>Benchmark</span>${rows.some((x) => x.flag) ? `<span><i class="dot flag"></i>Data issue</span>` : ""}</span>
+      </figcaption>
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Site receivable, inventory and payable days against the benchmark">${grid}${body}</svg>
+      <ul class="wc-gap-rows">${list}</ul>
+      <p class="wc-gap-total"><b>${esc(fmtUsd(r.releasable))}</b> of cash is tied up above the benchmark${costNote}.${r.dpoUntrusted && r.releasableDpo > 0 ? ` Fixing payables could add up to ${esc(fmtUsd(r.releasableDpo))} more.` : ""}</p>
+    </figure>`;
+}
 
 function getPath(o, p) { return p.split(".").reduce((x, k) => (x == null ? x : x[k]), o); }
 function setPath(o, p, v) {
@@ -25,7 +68,6 @@ export function mountWorkingCapital(root) {
     <div class="section-head">
       <div>
         <h2>Working Capital</h2>
-        <p class="hint">How long cash is tied up in receivables and supplies, against a benchmark, and a credit-policy test</p>
       </div>
       <div class="section-actions">
         <button class="secondary" data-action="reset">Reset assumptions</button>
@@ -107,6 +149,8 @@ export function mountWorkingCapital(root) {
         ${kpi("DPO", fmtDays(r.cy.dpo), `${py}: ${fmtDays(r.py.dpo)} · bench ${fmtDays(r.bench.dpo)}`)}
         ${kpi("Cash releasable", fmtUsd(r.releasable), r.k !== null ? `${fmtUsd(r.releasable * r.k)}/yr at ${fmtPct(r.k)} (${esc(r.kSource)})` : "by matching the benchmark")}
       </div>
+
+      ${gapChart(r, cy)}
 
       <div class="grid-2">
         <div class="card">
